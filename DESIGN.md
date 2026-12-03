@@ -3254,3 +3254,58 @@ both sets). Choices made on the way:
 **Not built, known gaps**
 - No "move to page" control for questions (step buttons only).
 - The simple ranked, points and dates preview still lists options instead of using the vote widgets.
+
+## 35. 0.4.1: final date for dates questions, conditional pages (proposed 2026-12-03, not yet decided)
+
+Two features set aside in 0.4. "Voters see who can when" from the old list already exists: the ballots view with
+"Show ballots" (§33).
+
+### 35.1 Final date
+- The owner picks one option of a dates question as the **final date**, on the results page ("Pick final date" on each
+  row, owner only). It is an outcome like closing, not a setting: §26 does not apply, it can be changed or cleared.
+- Stored on the poll, not in the definition: `Poll.FinalJson` (`{"q3": "2026-11-05-19-00"}`, question key → option
+  key; null when none). One migration in both sets. An option removed by an edit clears its pick.
+- Picking on an open poll closes it in the same transaction ("Pick and close"; the confirm line says so). Picking on a
+  closed poll changes nothing else. Reopening keeps the pick.
+- Every viewer who can see the poll sees it: a line on the vote page and the results page ("Final: Thu 2026-11-05
+  19:00–21:00 · Europe/Amsterdam"), the row marked in all three views (a "Final" badge; the highlight stays with the
+  best date, §11).
+- **Calendar file.** `GET /p/{id}/final.ics?q=q3`, `CanView` through `PollAccessService`, 404 without a pick. One
+  `VEVENT`: summary = poll title (structured poll: question prompt), description = the poll link, `UID` from poll id,
+  question key (stable, so a changed pick updates the entry; `SEQUENCE` counts changes). A whole-day option is an
+  all-day event; a time without an end gets one hour; times are written in UTC from the poll's zone. Written by hand
+  (text escaping, 75-octet folding, CRLF), no package. Heavy-GET limits do not apply; the page-GET limit does.
+- **Mail.** Voters who asked for the close mail get the final date in it when the pick closes the poll, with the
+  `.ics` link. A pick or change on an already closed poll queues one "Final date" mail to the same addresses (through
+  `IMailQueue`; at most one per poll per hour, the last pick wins). Clearing sends nothing.
+- `PollChangeNotifier.Changed` after the commit. Change log: "Final date picked: …" / "changed to …" / "cleared".
+- CSV results export gains a `Final` column for dates questions (`yes` on the picked row).
+
+### 35.2 Times in the viewer's zone
+- Dates options stay wall-clock times in the poll's zone, and every layout (calendar, list, timeline) stays laid out in
+  that zone: a slot never moves to another day for one viewer.
+- When the viewer's zone differs from the poll's, a timed slot gets a second line with the time in the viewer's zone
+  ("20:00 your time", with the weekday when the day differs), and the views get one line naming both zones.
+  Signed-in with an account zone: rendered by the server (`PollTime`). Everyone else: `js/dates.js` fills it from the
+  browser's zone (slots carry `data-utc`); without JS only the poll's zone shows, as now.
+- Whole-day options have no time and are never converted.
+
+### 35.3 Conditional pages
+- A page can carry one condition: **show this page only if** a Choice question on an earlier page has any of the
+  listed options selected (`PollPage.ShowIf { Question, Options[] }`, null = always). Not "skip to page N": show-if
+  keeps the page order, cannot loop, and reads the same in the editor's outline ("Only if Attending = Yes").
+- One condition per page, Choice questions only, "any of". Conditions on groups or single questions, AND/OR, number
+  and text conditions: not in 0.4.1.
+- Validator: the question exists, is Choice, sits on an earlier page; every listed option exists; page 1 has no
+  condition; at least one page is unconditional. Removing the question or the last listed option is an error on the
+  page ("Remove the condition or pick another question"), not a silent change.
+- Layout, so editable after creation like pages and order (§34.5). Ballots are never rewritten: an answer given on a
+  page that a later edit hides stays counted; the change log says "Page “Diet” now only if …".
+- **Voting.** The server decides: Next and Back step to the nearest page whose condition holds for the carry field's
+  answers; the page indicator lists the pages that apply so far. Submit drops the answers of pages that do not apply
+  (changing an earlier answer can hide a page already filled), checks "required" only on pages that apply, and writes
+  the ballot as now. Works without JS; drafts and editing a response re-evaluate the same way. One Core function
+  (`PagePath.Applies(definition, answers)`) serves voting, validation and the preview.
+- **Results.** Unchanged: shares are of the respondents who answered the question (§34.13). A conditional page's
+  heading carries its condition; the response count per question already shows how many reached it.
+- Preview tab: the condition is live (answer the source question, the page appears).
