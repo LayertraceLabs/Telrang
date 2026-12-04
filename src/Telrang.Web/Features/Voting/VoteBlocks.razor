@@ -1,0 +1,45 @@
+@* The questions of one page in their groups (DESIGN.md §34.2, §34.4), for the vote page and the editor's preview alike: one
+   rendering of a page's blocks. "Only if" rules (DESIGN.md §35.3) come decided from PageRules: an item it leaves out is
+   not rendered; a live item carries its rule as data-show-if (js/show-if.js shows and hides it) and its line for a
+   browser without JS. *@
+@foreach (var block in Page.Blocks)
+{
+    @if (block.Group is { } g)
+    {
+        @if (Rules.Shows(g))
+        {
+            var rule = Rules.For(g);
+            <fieldset class="vote-group mb-4" @key="g.Key" data-group="@g.Key" data-show-if="@rule?.Json">
+                <legend class="h5 text-break">@g.Title</legend>
+                @if (rule is not null)
+                {
+                    <div class="small text-secondary mb-2 show-if-line" data-show-line>@rule.Line</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(g.DescriptionMarkdown))
+                {
+                    <div class="poll-markdown small text-secondary mb-2">@MarkdownRenderer.Render(g.DescriptionMarkdown)</div>
+                }
+                @foreach (var bq in block.Questions.Where(Rules.Shows))
+                {
+                    <QuestionInput Definition="Definition" Question="bq" Values="ValuesOf(bq)" TextMax="TextMax" Rule="Rules.For(bq)" @key="bq.Key" />
+                }
+            </fieldset>
+        }
+    }
+    else
+    {
+        @foreach (var bq in block.Questions.Where(Rules.Shows))
+        {
+            <QuestionInput Definition="Definition" Question="bq" Values="ValuesOf(bq)" TextMax="TextMax" Rule="Rules.For(bq)" @key="bq.Key" />
+        }
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public PollDefinition Definition { get; set; } = default!;
+    [Parameter, EditorRequired] public VotePageLayout Page { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<PollQuestion, BallotForm> ValuesOf { get; set; } = default!;
+    [Parameter] public PageRules Rules { get; set; } = PageRules.None;
+    /// <summary>The admin's limit for one text answer.</summary>
+    [Parameter] public int TextMax { get; set; } = PollLimits.Default.TextAnswerMax;
+}

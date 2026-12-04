@@ -164,6 +164,48 @@ public static class ResponseAnswers
         return texts;
     }
 
+    // ---- "Only if" rules (DESIGN.md §35.3): the answers as Core's one evaluator reads them ----
+
+    /// <summary>The answers as <see cref="Conditions"/> reads them (<see cref="Answer.From(ChoiceBallot)"/> and friends), per question of <paramref name="def"/>.</summary>
+    public static Dictionary<string, Answer> ForRules(PollDefinition def, IReadOnlyDictionary<string, QuestionAnswer> answers)
+    {
+        ArgumentNullException.ThrowIfNull(def);
+        ArgumentNullException.ThrowIfNull(answers);
+        var result = new Dictionary<string, Answer>(StringComparer.Ordinal);
+        foreach (var q in def.Questions)
+        {
+            if (Normalize(q, answers.GetValueOrDefault(q.Key)) is not { } a) continue;
+            result[q.Key] = q.Type switch
+            {
+                PollType.Ranked => Answer.From(a.Ranked!),
+                PollType.Points => Answer.From(a.Points!),
+                PollType.Dates => Answer.From(a.Dates!),
+                PollType.Choice => Answer.From(a.Choice!),
+                PollType.Text => Answer.FromText(a.Text),
+                PollType.Number => Answer.From(a.Number),
+                _ => throw new ArgumentOutOfRangeException(nameof(def), q.Type, null),
+            };
+        }
+        return result;
+    }
+
+    /// <summary>The pages, groups and questions that apply to <paramref name="answers"/> (<see cref="Conditions.Visible"/>).</summary>
+    public static Visibility Visible(PollDefinition def, IReadOnlyDictionary<string, QuestionAnswer> answers) =>
+        Conditions.Visible(def, ForRules(def, answers));
+
+    /// <summary>
+    /// The answers that count (<see cref="Conditions.DropHidden"/>): those of the questions that apply; answers of hidden
+    /// pages, groups and questions, their free text included, and of questions the definition lacks are left out.
+    /// </summary>
+    public static Dictionary<string, QuestionAnswer> DropHidden(PollDefinition def, IReadOnlyDictionary<string, QuestionAnswer> answers)
+    {
+        var kept = Conditions.DropHidden(def, ForRules(def, answers));
+        var result = new Dictionary<string, QuestionAnswer>(StringComparer.Ordinal);
+        foreach (var (key, a) in answers)
+            if (kept.ContainsKey(key)) result[key] = a;
+        return result;
+    }
+
     /// <summary>Only the answers to questions the definition has, normalised; removed options dropped (BallotFilter).</summary>
     public static Dictionary<string, QuestionAnswer> Known(PollDefinition def, IReadOnlyDictionary<string, QuestionAnswer> answers)
     {

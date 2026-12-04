@@ -46,7 +46,8 @@ else if (access is { } a)
     var d = a.Definition;
     var q = d.Questions[0];
     var page = pages.Count >= pageNo ? pages[pageNo - 1] : pages[0];
-    var last = pageNo >= pages.Count;
+    var last = IsLast;
+    var rules = Rules;
     <h1 class="text-break mb-1">@d.Title</h1>
     <PollRules Definition="d" IsClosed="a.IsClosed" ClosesAt="a.Poll.ClosesAt" AutoClose="a.Poll.AutoClose" ZoneId="@zone" />
     @if (a.IsDisabled)
@@ -109,7 +110,8 @@ else if (access is { } a)
         }
         else
         {
-            <form method="post" action="@FormAction" @formname="@VoteForm" @onsubmit="VoteAsync" class="vote-form" data-vote-form>
+            <form method="post" action="@FormAction" @formname="@VoteForm" @onsubmit="VoteAsync" class="vote-form" data-vote-form
+                  data-show-root="@(rules.Live ? "" : null)" data-show-facts="@rules.FactsJson">
                 <AntiforgeryToken />
                 @if (!simple)
                 {
@@ -132,11 +134,14 @@ else if (access is { } a)
                 }
                 @if (multiPage)
                 {
+                    @* The pages that apply to the answers so far (DESIGN.md §35.3), numbered as the voter meets them. *@
+                    var shownPages = ShownPages;
                     <ol class="vote-pages list-unstyled d-flex flex-wrap gap-2 small mb-3" aria-label="Pages">
-                        @foreach (var pg in pages)
+                        @for (var i = 0; i < shownPages.Count; i++)
                         {
+                            var pg = pages[shownPages[i]];
                             <li class="@(pg.Number == pageNo ? "vote-page-step vote-page-current fw-semibold" : "vote-page-step text-secondary")"
-                                aria-current="@(pg.Number == pageNo ? "step" : null)" @key="pg.Number">@pg.Number@(pg.Page is { Title.Length: > 0 } t ? " · " + t.Title : "")</li>
+                                aria-current="@(pg.Number == pageNo ? "step" : null)" @key="pg.Number">@(i + 1)@(pg.Page is { Title.Length: > 0 } t ? " · " + t.Title : "")</li>
                         }
                     </ol>
                 }
@@ -151,30 +156,7 @@ else if (access is { } a)
                         <div class="poll-markdown mb-3">@MarkdownRenderer.Render(pp.DescriptionMarkdown)</div>
                     }
                 }
-                @foreach (var block in page.Blocks)
-                {
-                    @if (block.Group is { } g)
-                    {
-                        <fieldset class="vote-group mb-4" @key="g.Key">
-                            <legend class="h5 text-break">@g.Title</legend>
-                            @if (!string.IsNullOrWhiteSpace(g.DescriptionMarkdown))
-                            {
-                                <div class="poll-markdown small text-secondary mb-2">@MarkdownRenderer.Render(g.DescriptionMarkdown)</div>
-                            }
-                            @foreach (var bq in block.Questions)
-                            {
-                                <QuestionInput Definition="d" Question="bq" Values="FormOf(bq)" TextMax="textMax" @key="bq.Key" />
-                            }
-                        </fieldset>
-                    }
-                    else
-                    {
-                        @foreach (var bq in block.Questions)
-                        {
-                            <QuestionInput Definition="d" Question="bq" Values="FormOf(bq)" TextMax="textMax" @key="bq.Key" />
-                        }
-                    }
-                }
+                <VoteBlocks Definition="d" Page="page" ValuesOf="FormOf" Rules="rules" TextMax="textMax" />
 
                 @if (last && d.Names != NamesMode.None)
                 {
@@ -236,7 +218,7 @@ else if (access is { } a)
                     {
                         <a class="btn btn-link" href="p/@a.EncodedId" data-enhance-nav="false">Cancel</a>
                     }
-                    @if (multiPage && pageNo > 1)
+                    @if (multiPage && pageNo > FirstPage)
                     {
                         <button type="submit" class="btn btn-outline-secondary btn-lg" name="@NavField" value="@NavBack" formnovalidate>Back</button>
                     }
@@ -408,6 +390,48 @@ else if (access is { } a)
         _ => throw new ArgumentOutOfRangeException(nameof(t), t, null),
     };
 
+    // ---- "Only if" rules (DESIGN.md §35.3): the server decides with Core's evaluator, on the carry field's answers ----
+
+    private (CarryState State, int Page, IReadOnlyList<int> Applicable, PageRules Rules)? view;
+
+    /// <summary>The applicable pages (indexes) and the shown page's rules, for <see cref="state"/> and <see cref="pageNo"/>.</summary>
+    private (CarryState State, int Page, IReadOnlyList<int> Applicable, PageRules Rules) View
+    {
+        get
+        {
+            if (view is { } v && ReferenceEquals(v.State, state) && v.Page == pageNo) return v;
+            var def = access!.Definition;
+            var applicable = Conditions.ApplicablePages(def, ResponseAnswers.ForRules(def, state.Answers));
+            var shown = pages.Count >= pageNo ? pages[pageNo - 1] : pages[0];
+            view = (state, pageNo, applicable, simple ? PageRules.None : PageRules.For(def, shown, state.Answers));
+            return view.Value;
+        }
+    }
+
+    private PageRules Rules => View.Rules;
+
+    /// <summary>The page indicator: the pages that apply so far, and the one shown.</summary>
+    private List<int> ShownPages => View.Applicable.Append(pageNo - 1).Distinct().Order().ToList();
+
+    /// <summary>The first page that applies (1-based): Back is offered after it.</summary>
+    private int FirstPage => View.Applicable.Count > 0 ? View.Applicable[0] + 1 : 1;
+
+    /// <summary>No later page applies to the answers so far: the shown page carries the name, notify and Submit.</summary>
+    private bool IsLast => !multiPage || Next(state.Answers, pageNo) is null;
+
+    /// <summary>The next page (1-based) after page <paramref name="number"/> that applies to <paramref name="answers"/>, or null.</summary>
+    private int? Next(IReadOnlyDictionary<string, QuestionAnswer> answers, int number) =>
+        Conditions.NextPage(access!.Definition, ResponseAnswers.ForRules(access.Definition, answers), number - 1) is int i ? i + 1 : null;
+
+    /// <summary>Page <paramref name="number"/> when it applies to the answers so far, else the nearest one before it that does, else the first.</summary>
+    private int Applicable(int number)
+    {
+        var list = Conditions.ApplicablePages(access!.Definition, ResponseAnswers.ForRules(access.Definition, state.Answers));
+        if (list.Count == 0 || list.Contains(number - 1)) return number;
+        var before = list.LastOrDefault(i => i < number - 1, -1);
+        return (before >= 0 ? before : list[0]) + 1;
+    }
+
     private BallotForm FormOf(PollQuestion q) =>
         forms.TryGetValue(q.Key, out var f) ? f : forms[q.Key] = BallotForm.FromAnswer(q, null, BallotForm.PrefixFor(access!.Definition, q));
 
@@ -543,7 +567,7 @@ else if (access is { } a)
                 foreach (var pq in pages[pageNo - 1].Questions)
                     forms[pq.Key] = BallotForm.FromForm(pq, form, BallotForm.PrefixFor(def, pq));
             }
-            if (pageNo == pages.Count && !restart)
+            if (!restart && IsLast) // the page was rendered as the last one: it holds the name and notify fields
             {
                 var name = BallotForm.Value(form, BallotForm.NameField);
                 // Re-rendered as typed, but never more than the field could hold (BallotService refuses longer names).
@@ -585,7 +609,10 @@ else if (access is { } a)
                 voterName = state.Name ?? voterName;
                 notifyChecked = state.Notify;
             }
-            pageNo = Math.Clamp(askedPage ?? state.Page, 1, pages.Count);
+            // Drafts and stored responses are judged again (DESIGN.md §35.3): nothing hidden travels on, and a page that does
+            // not apply to the answers (an address typed by hand, an edited poll) is not shown.
+            state = state with { Answers = ResponseAnswers.DropHidden(def, state.Answers) };
+            pageNo = Applicable(Math.Clamp(askedPage ?? state.Page, 1, pages.Count));
             state = state with { Page = pageNo };
             IssueCarry();
         }
@@ -626,8 +653,11 @@ else if (access is { } a)
         captchaKey = access!.CanVote && CaptchaProviders.Required(captcha, access.Poll, visitor.UserId) ? captcha.SiteKey : null;
     }
 
-    /// <summary>The posted fields of the shown page as answers; format errors (no number where one belongs) in <paramref name="parseErrors"/>.</summary>
-    private Dictionary<string, QuestionAnswer> PostedAnswers(List<string> parseErrors)
+    /// <summary>
+    /// The posted fields of the shown page as answers; format errors (no number where one belongs) per question in
+    /// <paramref name="parseErrors"/> (only those of shown questions count, <see cref="ShownErrors"/>).
+    /// </summary>
+    private Dictionary<string, QuestionAnswer> PostedAnswers(Dictionary<string, List<string>> parseErrors)
     {
         var def = access!.Definition;
         var posted = new Dictionary<string, QuestionAnswer>(StringComparer.Ordinal);
@@ -635,10 +665,14 @@ else if (access is { } a)
         {
             var errs = new List<string>();
             if (FormOf(pq).ToAnswer(pq, errs) is { } answer) posted[pq.Key] = answer;
-            foreach (var e in errs) parseErrors.Add(simple ? e : $"{BallotService.QuestionLabel(def, pq)}: {e}");
+            if (errs.Count > 0) parseErrors[pq.Key] = errs.Select(e => simple ? e : $"{BallotService.QuestionLabel(def, pq)}: {e}").ToList();
         }
         return posted;
     }
+
+    /// <summary>The format errors of the questions the rules show (DESIGN.md §35.3): what a hidden field holds is ignored.</summary>
+    private static List<string> ShownErrors(Dictionary<string, List<string>> parseErrors, IReadOnlySet<string> shown) =>
+        parseErrors.Where(e => shown.Contains(e.Key)).SelectMany(e => e.Value).ToList();
 
     /// <summary>
     /// The "vote" form: save; in a form with several pages Back and Next (DESIGN.md §34.4); a draft's Discard; or (no JS)
@@ -675,7 +709,7 @@ else if (access is { } a)
 
         var def = access.Definition;
         var limits = Polls.CurrentLimits;
-        var parseErrors = new List<string>();
+        var parseErrors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var posted = PostedAnswers(parseErrors);
         if (multiPage)
         {
@@ -683,22 +717,29 @@ else if (access is { } a)
             var pageQuestions = pages[pageNo - 1].Questions;
             if (nav == NavBack)
             {
-                // Back keeps what is valid on this page, required or not, and goes back without a word.
+                // Back keeps what is valid on this page, required or not, and goes back without a word, to the nearest page
+                // before it that applies (DESIGN.md §35.3); answers the rules now hide are dropped.
                 foreach (var pq in pageQuestions)
                 {
                     if (!posted.TryGetValue(pq.Key, out var answer) || ResponseAnswers.Validate(pq, answer, limits, requireAnswer: false).Count > 0) continue;
                     if (ResponseAnswers.Normalize(pq, answer) is { } kept) merged[pq.Key] = kept;
                     else merged.Remove(pq.Key);
                 }
-                MoveTo(Math.Max(1, pageNo - 1), merged);
+                merged = ResponseAnswers.DropHidden(def, merged);
+                var back = Conditions.PreviousPage(def, ResponseAnswers.ForRules(def, merged), pageNo - 1);
+                MoveTo(back is int b ? b + 1 : 1, merged);
                 return;
             }
-            errors = [.. parseErrors, .. BallotService.ValidatePage(def, pageQuestions, posted, limits, requireAnswers: true)];
             foreach (var pq in pageQuestions)
             {
                 if (ResponseAnswers.Normalize(pq, posted.GetValueOrDefault(pq.Key)) is { } kept) merged[pq.Key] = kept;
                 else merged.Remove(pq.Key);
             }
+            // Only the questions the rules show are checked ("Required" included); the others' answers are dropped.
+            var shown = ResponseAnswers.Visible(def, merged).Questions;
+            errors = [.. ShownErrors(parseErrors, shown),
+                      .. BallotService.ValidatePage(def, pageQuestions.Where(q => shown.Contains(q.Key)), posted, limits, requireAnswers: true)];
+            merged = ResponseAnswers.DropHidden(def, merged);
             if (errors.Count == 0)
                 errors = Telrang.Core.Ballots.ResponseText.Validate(def.Questions, ResponseAnswers.Texts(def, merged), limits).ToList();
             if (errors.Count > 0)
@@ -706,17 +747,21 @@ else if (access is { } a)
                 IssueCarry(); // the same content: this page's fields stay as typed
                 return;
             }
-            if (pageNo < pages.Count)
+            // Next and Submit step to the nearest page that applies; Next without one shows this page again as the last.
+            var next = Next(merged, pageNo);
+            if (next is not null || nav == NavNext)
             {
-                MoveTo(pageNo + 1, merged);
+                MoveTo(next ?? pageNo, merged);
                 if (carryField is not null && access.Voter is { Kind: VoterKind.Account })
                     await Ballots.SaveDraftAsync(Id, visitor, editing ?? 0, state, Http.RequestAborted);
                 return;
             }
-            // Submit: every page is checked again; the first with a problem is shown with it.
-            foreach (var pg in pages)
+            // Submit: every page that applies is checked again; the first with a problem is shown with it.
+            var visible = ResponseAnswers.Visible(def, merged).Questions;
+            foreach (var i in Conditions.ApplicablePages(def, ResponseAnswers.ForRules(def, merged)))
             {
-                var pageErrors = BallotService.ValidatePage(def, pg.Questions, merged, limits, requireAnswers: true);
+                var pg = pages[i];
+                var pageErrors = BallotService.ValidatePage(def, pg.Questions.Where(q => visible.Contains(q.Key)), merged, limits, requireAnswers: true);
                 if (pageErrors.Count == 0) continue;
                 MoveTo(pg.Number, merged);
                 errors = pageErrors;
@@ -724,9 +769,9 @@ else if (access is { } a)
             }
             posted = merged;
         }
-        else if (parseErrors.Count > 0)
+        else if (ShownErrors(parseErrors, ResponseAnswers.Visible(def, posted).Questions) is { Count: > 0 } formatErrors)
         {
-            errors = parseErrors;
+            errors = formatErrors;
             return;
         }
 
