@@ -1,7 +1,8 @@
 @* The one vote path (DESIGN.md §34.5): every question of the static vote form is rendered here, by type. A simple poll's
    ranked, points or dates question is exactly the form from before §34 (no wrapper; the tally sits in the submit bar).
    Every other question is a fieldset with its prompt, "Required", help and rules; in a poll with several questions it is
-   also the scope ([data-ballot]) the vote modules find their tally in. *@
+   also the scope ([data-ballot]) the vote modules find their tally in, and names its question for js/show-if.js (data-q,
+   its type and field prefix; DESIGN.md §35.3). *@
 @if (Simple && Question.Type is PollType.Ranked or PollType.Points or PollType.Dates)
 {
     @Input
@@ -9,7 +10,9 @@
 else
 {
     var rules = PollText.RulesLine(Question);
-    <fieldset class="vote-question mb-4" data-ballot="@(Simple ? null : "")" id="@Values.Id("question")">
+    <fieldset class="vote-question mb-4" data-ballot="@(Simple ? null : "")" id="@Values.Id("question")"
+              data-q="@(Simple ? null : Question.Key)" data-q-type="@(Simple ? null : PageRules.TypeName(Question.Type))"
+              data-q-prefix="@(Simple ? null : Values.Prefix)" data-show-if="@Rule?.Json">
         @if (Question.Prompt.Length > 0 || !Simple)
         {
             <legend class="h5 mb-1 text-break">@Label
@@ -22,6 +25,10 @@ else
         else
         {
             <legend class="visually-hidden">@Label</legend>
+        }
+        @if (Rule is not null)
+        {
+            <div class="small text-secondary mb-2 show-if-line" data-show-line>@Rule.Line</div>
         }
         @if (!string.IsNullOrWhiteSpace(Question.HelpMarkdown))
         {
@@ -62,6 +69,8 @@ else
     [Parameter, EditorRequired] public BallotForm Values { get; set; } = default!;
     /// <summary>The admin's limit for one text answer.</summary>
     [Parameter] public int TextMax { get; set; } = PollLimits.Default.TextAnswerMax;
+    /// <summary>The question's "Only if" rule as its page shows it (DESIGN.md §35.3, <see cref="PageRules"/>); null = none shown.</summary>
+    [Parameter] public RuleView? Rule { get; set; }
 
     private bool Simple => VoteLayout.IsSimple(Definition);
 

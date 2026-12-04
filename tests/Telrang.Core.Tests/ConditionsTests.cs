@@ -366,4 +366,39 @@ public class ConditionsTests
         Assert.Equal("Only if Attending is Yes", Conditions.Describe(rule, draft));
         Assert.Equal("", Conditions.Describe((ShowIfDraft?)null, draft));
     }
+
+    // ---- one rule on its own, and comparing rules ----
+
+    [Fact]
+    public void Holds_judges_one_rule_with_the_walks_verdicts()
+    {
+        // q3 sits in a group whose rule fails; its own rule holds: Visible hides it, Holds says its own rule holds.
+        var q1 = Choice("q1");
+        var q2 = Choice("q2", If(T("q1", "b")));
+        var d = Def(q1, q2, Choice("q3", If(T("q1", "a"))) with { Group = "g1" }) with
+        {
+            Groups = [new PollGroup("g1", "G", "") { ShowIf = If(T("q1", "c")) }],
+        };
+        var a = A(("q1", Picked("a")), ("q2", Picked("a")));
+        var v = Conditions.Visible(d, a);
+        Assert.DoesNotContain("q3", v.Questions);
+        Assert.True(Conditions.Holds(d.Questions[2].ShowIf, d, a, v));
+        Assert.False(Conditions.Holds(d.Groups[0].ShowIf, d, a, v));
+        Assert.True(Conditions.Holds(null, d, a, v));
+        // A test on a hidden question is false, also with "is not".
+        Assert.False(Conditions.Holds(If(T("q2", "c") with { Not = true }), d, a, v));
+    }
+
+    [Fact]
+    public void Same_rule_compares_by_value()
+    {
+        ShowIf R(string option, bool not = false, decimal? min = null) => If(T("q1", option) with { Not = not, Min = min });
+        Assert.True(Conditions.SameRule(R("a"), R("a")));
+        Assert.True(Conditions.SameRule(null, new ShowIf([])));
+        Assert.False(Conditions.SameRule(R("a"), R("b")));
+        Assert.False(Conditions.SameRule(R("a"), R("a", not: true)));
+        Assert.False(Conditions.SameRule(R("a"), R("a", min: 1)));
+        Assert.False(Conditions.SameRule(R("a"), null));
+        Assert.False(Conditions.SameRule(If(T("q1", "a")), new ShowIf([new ShowCase([T("q1", "a")]), new ShowCase([T("q1", "b")])])));
+    }
 }

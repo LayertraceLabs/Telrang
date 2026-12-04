@@ -187,22 +187,29 @@ public sealed class BallotService(
             ct);
     }
 
-    /// <summary>The answers to the definition's questions, normalised (unknown questions dropped; unknown options stay, the validator names them).</summary>
+    /// <summary>
+    /// The answers to the definition's questions that apply (DESIGN.md §35.3), normalised: unknown questions and the answers
+    /// of hidden pages, groups and questions (free text included) are dropped, so nothing hidden is validated or stored;
+    /// unknown options stay, the validator names them. Rules are judged against the definition of the write, whatever the
+    /// form showed.
+    /// </summary>
     private static Dictionary<string, QuestionAnswer> Only(PollDefinition def, IReadOnlyDictionary<string, QuestionAnswer> answers)
     {
         var only = new Dictionary<string, QuestionAnswer>(StringComparer.Ordinal);
         foreach (var q in def.Questions)
             if (ResponseAnswers.Normalize(q, answers.GetValueOrDefault(q.Key)) is { } a) only[q.Key] = a;
-        return only;
+        return ResponseAnswers.DropHidden(def, only);
     }
 
     /// <summary>
-    /// Every question's errors and the free-text total; in a poll with several questions each message names its question
-    /// (<see cref="QuestionLabel"/>). The vote page runs the same check per page (<see cref="ValidatePage"/>).
+    /// Every shown question's errors ("Required" counts only where the rules show the question, DESIGN.md §35.3) and the
+    /// free-text total; in a poll with several questions each message names its question (<see cref="QuestionLabel"/>). The
+    /// vote page runs the same check per page (<see cref="ValidatePage"/>).
     /// </summary>
     public static List<string> ValidateResponse(PollDefinition def, IReadOnlyDictionary<string, QuestionAnswer> answers, PollLimits limits)
     {
-        var errors = ValidatePage(def, def.Questions, answers, limits, requireAnswers: true);
+        var shown = ResponseAnswers.Visible(def, answers).Questions;
+        var errors = ValidatePage(def, def.Questions.Where(q => shown.Contains(q.Key)), answers, limits, requireAnswers: true);
         foreach (var e in ResponseText.Validate(def.Questions, ResponseAnswers.Texts(def, answers), limits)) errors.Add(e);
         return errors;
     }

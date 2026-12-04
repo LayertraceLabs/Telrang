@@ -1,12 +1,14 @@
 // Vote page enhancements (DESIGN.md §21.1). The vote form works without JS; this module only adds the drag zones and
 // buttons (ranking.js), the budget line (points.js), the dates cells and layout switch (dates.js) and the captcha
-// (captcha.js, which needs JS), and disables the submit button once the form is sent. Runs on load and after Blazor's
+// (captcha.js, which needs JS), shows and hides the items whose "Only if" rule looks at the same page (show-if.js, DESIGN.md
+// §35.3), and disables the submit button once the form is sent. Runs on load and after Blazor's
 // enhanced navigation; every init is idempotent.
 const parts = [
   ['[data-ranked]', () => import('./ranking.js')],
   ['[data-points]', () => import('./points.js')],
   ['[data-dates-vote]', () => import('./dates.js')],
   ['[data-captcha]', () => import('./captcha.js')],
+  ['[data-show-root]', () => import('./show-if.js')],
 ];
 
 function guardSubmit(form) {

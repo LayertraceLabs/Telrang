@@ -79,12 +79,7 @@ public static class Conditions
         var pageDone = new HashSet<string>(StringComparer.Ordinal);
         var groupDone = new HashSet<string>(StringComparer.Ordinal);
 
-        bool Holds(ShowIf? rule) => rule is null || rule.Cases.Count == 0 || rule.Cases.Any(c => c.Tests.All(Test));
-        bool Test(ShowTest t)
-        {
-            if (!shownQuestions.Contains(t.Question) || !byKey.TryGetValue(t.Question, out var q)) return false;
-            return Matches(q, t, answers.GetValueOrDefault(t.Question)) != t.Not;
-        }
+        bool Holds(ShowIf? rule) => RuleHolds(rule, byKey, answers, shownQuestions);
         // A rule is evaluated where its item first appears: everything it tests lies before that.
         bool PageShown(string? key)
         {
@@ -113,6 +108,57 @@ public static class Conditions
         foreach (var p in definition.Pages) PageShown(p.Key);
         foreach (var g in definition.Groups) GroupShown(g.Key);
         return new Visibility(pages, groups, shownQuestions);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="rule"/> holds for <paramref name="answers"/>, with the shown questions of
+    /// <paramref name="visible"/> (from <see cref="Visible"/> for the same answers). The test of <see cref="Visible"/> itself, for
+    /// the item's own rule alone: a vote page that hides an item live asks whether its rule holds without its group's or
+    /// page's. Its tests name earlier questions only, so their verdicts in <paramref name="visible"/> are the ones the walk
+    /// had when it reached the item.
+    /// </summary>
+    public static bool Holds(ShowIf? rule, PollDefinition definition, IReadOnlyDictionary<string, Answer> answers, Visibility visible)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(answers);
+        ArgumentNullException.ThrowIfNull(visible);
+        return RuleHolds(rule, definition.Questions.ToDictionary(q => q.Key, StringComparer.Ordinal), answers, visible.Questions);
+    }
+
+    private static bool RuleHolds(ShowIf? rule, Dictionary<string, PollQuestion> byKey, IReadOnlyDictionary<string, Answer> answers,
+        IReadOnlySet<string> shown)
+    {
+        if (rule is null || rule.Cases.Count == 0) return true;
+        bool Test(ShowTest t)
+        {
+            if (!shown.Contains(t.Question) || !byKey.TryGetValue(t.Question, out var q)) return false;
+            return Matches(q, t, answers.GetValueOrDefault(t.Question)) != t.Not;
+        }
+        return rule.Cases.Any(c => c.Tests.All(Test));
+    }
+
+    /// <summary>
+    /// The same rule (DESIGN.md §35.3, the change log): the same cases with the same tests in the same order, compared by
+    /// value (the records hold lists, which compare by reference). Null and a rule without cases are the same: no rule.
+    /// </summary>
+    public static bool SameRule(ShowIf? a, ShowIf? b)
+    {
+        var ca = a?.Cases ?? [];
+        var cb = b?.Cases ?? [];
+        if (ca.Count != cb.Count) return false;
+        for (var i = 0; i < ca.Count; i++)
+        {
+            var ta = ca[i].Tests;
+            var tb = cb[i].Tests;
+            if (ta.Count != tb.Count) return false;
+            for (var j = 0; j < ta.Count; j++)
+            {
+                var (x, y) = (ta[j], tb[j]);
+                if (!string.Equals(x.Question, y.Question, StringComparison.Ordinal) || x.Not != y.Not || x.Min != y.Min || x.Max != y.Max
+                    || !x.Options.SequenceEqual(y.Options, StringComparer.Ordinal)) return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>
