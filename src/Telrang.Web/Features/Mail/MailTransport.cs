@@ -16,14 +16,24 @@ public interface IMailTransport
 /// <summary>SMTP via MailKit. Any SMTP submission server (e.g. port 587, STARTTLS, token as password).</summary>
 public sealed class SmtpMailTransport : IMailTransport
 {
-    public async Task SendAsync(OutgoingMail mail, MailSettings settings, string? password, CancellationToken ct)
+    /// <summary>
+    /// The message for <paramref name="mail"/>. The subject is made one line again (<see cref="MailQueue.Subject"/>), also for
+    /// a message queued before the queue did that.
+    /// </summary>
+    public static MimeMessage Build(OutgoingMail mail, MailSettings settings)
     {
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(settings.FromName ?? "", settings.FromAddress ?? throw new InvalidOperationException("Mail.FromAddress is not set.")));
         message.To.Add(MailboxAddress.Parse(mail.To));
-        message.Subject = mail.Subject;
+        message.Subject = MailQueue.Subject(mail.Subject);
         var body = new BodyBuilder { TextBody = mail.TextBody, HtmlBody = mail.HtmlBody };
         message.Body = body.ToMessageBody();
+        return message;
+    }
+
+    public async Task SendAsync(OutgoingMail mail, MailSettings settings, string? password, CancellationToken ct)
+    {
+        var message = Build(mail, settings);
 
         using var client = new SmtpClient { Timeout = 30_000 };
         var security = settings.Security switch

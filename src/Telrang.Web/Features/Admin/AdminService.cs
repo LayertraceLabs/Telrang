@@ -341,7 +341,8 @@ public sealed class AdminService(
         var owner = await db.Users.AsNoTracking().Where(u => u.Id == ownerId && u.DeletedAt == null && u.EmailConfirmed)
             .Select(u => new { u.Email }).SingleOrDefaultAsync(ct);
         if (emails.Reveal(owner?.Email) is not { } address || settings.MailLinkBase is not { } linkBase) return;
-        var body = $"“{title}” was disabled by an admin of {settings.AppName}. Voters see that it is unavailable, and nobody can vote.\n\n"
+        title = MailText.Line(title);
+        var body = $"“{title}” was disabled by an admin of {MailText.Line(settings.AppName)}. Voters see that it is unavailable, and nobody can vote.\n\n"
                    + $"Its results and ballots can still be downloaded, and it can be deleted: {linkBase}polls\n";
         await mail.EnqueueAsync(address, $"Poll disabled: {title}", body, MailType.PollDisabled, ct: ct);
     }
@@ -485,8 +486,8 @@ public sealed class AdminService(
         // admin-issued reset link is mailed to the account already (AccountService.IssueAdminResetAsync).
         if (users.GetUserId(caller) != user.Id && user.EmailConfirmed && emails.Reveal(user.Email) is { } to)
         {
-            await mail.EnqueueAsync(to, $"Two-factor authentication turned off on your {settings.AppName} account",
-                $"An administrator turned off two-factor authentication on your {settings.AppName} account and removed its passkeys " +
+            await mail.EnqueueAsync(to, $"Two-factor authentication turned off on your {MailText.Line(settings.AppName)} account",
+                $"An administrator turned off two-factor authentication on your {MailText.Line(settings.AppName)} account and removed its passkeys " +
                 $"({time.GetUtcNow().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC). You set it up again at your next sign-in.\n\n" +
                 "If you did not ask for this, contact the administrator.", MailType.SecurityNotice);
         }
@@ -821,8 +822,8 @@ public sealed class AdminService(
         if (!settings.Current.Mail.IsConfigured) return new AdminOutcome(false, "Configure mail first.");
         var me = await users.GetUserAsync(caller);
         if (emails.Reveal(me?.Email) is not { } myEmail) return new AdminOutcome(false, "Your account has no email.");
-        await mail.EnqueueAsync(myEmail, $"{settings.AppName} test mail",
-            $"Test message from {settings.AppName}, sent {time.GetUtcNow().ToString("u", CultureInfo.InvariantCulture)}.", MailType.Test);
+        await mail.EnqueueAsync(myEmail, $"{MailText.Line(settings.AppName)} test mail",
+            $"Test message from {MailText.Line(settings.AppName)}, sent {time.GetUtcNow().ToString("u", CultureInfo.InvariantCulture)}.", MailType.Test);
         await LogAsync(caller, "mail.test", "user", me!.Id, myEmail);
         return new AdminOutcome(true, $"Test mail queued for {myEmail}.");
     }

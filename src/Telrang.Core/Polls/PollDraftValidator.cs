@@ -44,6 +44,8 @@ public static class PollDraftValidator
         var title = (draft.Title ?? "").Trim();
         if (title.Length == 0) Err("title", "Enter a title.");
         else if (title.Length > limits.TitleMax) Err("title", PollRules.TitleTooLong(limits, title.Length));
+        // Also on edit, like every other single-line text: a stored title with a line break is fixed before the next save.
+        else if (PollRules.HasHiddenCharacters(title)) Err("title", PollRules.HiddenCharactersIn("title"));
 
         var description = Norm(draft.Description).Trim();
         if (description.Length > limits.DescriptionMax) Err("description", PollRules.DescriptionTooLong(limits, description.Length));

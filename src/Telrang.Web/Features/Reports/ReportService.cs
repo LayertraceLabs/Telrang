@@ -142,7 +142,7 @@ public sealed class ReportService(
                             join u in db.Users on ur.UserId equals u.Id
                             where r.Name == AppRoles.Admin && u.DeletedAt == null && u.EmailConfirmed
                             select new { u.Id, u.Email }).ToListAsync(ct);
-        var body = $"A poll on {settings.AppName} was reported.\n\nOpen reports: {linkBase}admin?tab=reports\n";
+        var body = $"A poll on {MailText.Line(settings.AppName)} was reported.\n\nOpen reports: {linkBase}admin?tab=reports\n";
         foreach (var admin in admins)
         {
             if (emails.Reveal(admin.Email) is not { } address || !await AdminService.IsAdminInDatabaseAsync(db, admin.Id, ct)) continue;

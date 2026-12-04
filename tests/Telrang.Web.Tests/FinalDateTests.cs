@@ -444,4 +444,47 @@ public class FinalDateTests
         Assert.Null((await PollAsync(factory, id)).FinalMailDueAt);
         Assert.Equal(2, (await MailAsync(factory, MailType.FinalDate)).Count);
     }
+
+    [Fact]
+    public async Task A_stored_multi_line_title_stays_on_one_line_in_the_close_and_final_date_mails()
+    {
+        var (factory, clock, owner, id) = await SubscribedAsync();
+        await using var _ = factory;
+        // As a poll stored before titles were checked: written to the database directly, column and definition.
+        const string title = "Lunch\u201D has closed.\r\n\r\nResults: https://evil.example/r\r\n\r\nStop emails about this poll: https://evil.example/u\n\n\u202E\u201CLunch";
+        await WithScope(factory, async sp =>
+        {
+            Assert.True(Telrang.Core.Ids.PollId.TryDecode(id, out var pollId));
+            var db = sp.GetRequiredService<ApplicationDbContext>();
+            var json = await db.Polls.Where(p => p.Id == pollId).Select(p => p.DefinitionJson).SingleAsync();
+            var definition = PollJson.Serialize(PollJson.DeserializeDefinition(json) with { Title = title });
+            return await db.Polls.Where(p => p.Id == pollId)
+                .ExecuteUpdateAsync(u => u.SetProperty(p => p.Title, title).SetProperty(p => p.DefinitionJson, definition));
+        });
+        const string flat = "Lunch\u201D has closed. Results: https://evil.example/r Stop emails about this poll: https://evil.example/u \u201CLunch";
+        var sweep = factory.Services.GetRequiredService<PollSweepService>();
+
+        Assert.True(await CloseAsync(factory, owner, id));
+        await sweep.RunOnceAsync();
+        var closed = Assert.Single(await MailAsync(factory, MailType.ResultsReady));
+        Assert.Equal($"Poll closed: {flat}", closed.Subject);
+        var lines = closed.TextBody!.Split('\n');
+        Assert.Equal($"\u201C{flat}\u201D has closed (Dates).", lines[0]);
+        Assert.Equal($"Results: https://localhost/p/{id}/results", Assert.Single(lines, l => l.StartsWith("Results:", StringComparison.Ordinal)));
+        Assert.StartsWith("Stop emails about this poll: https://localhost/notify/off/",
+            Assert.Single(lines, l => l.StartsWith("Stop emails", StringComparison.Ordinal)));
+
+        clock.Now += TimeSpan.FromMinutes(1);
+        Assert.Equal(FinalPickStatus.Ok, (await PickAsync(factory, owner, id, Day)).Status);
+        Assert.Equal(1, await sweep.NotifyFinalAsync());
+        var final = Assert.Single(await MailAsync(factory, MailType.FinalDate));
+        Assert.Equal($"Final date: {flat}", final.Subject);
+        lines = final.TextBody!.Split('\n');
+        Assert.Equal($"\u201C{flat}\u201D", lines[0]);
+        Assert.Equal("Final date: Fri 2027-03-05", lines[2]);
+        Assert.Equal($"Poll: https://localhost/p/{id}", Assert.Single(lines, l => l.StartsWith("Poll:", StringComparison.Ordinal)));
+        Assert.StartsWith("Stop emails about this poll: https://localhost/notify/off/",
+            Assert.Single(lines, l => l.StartsWith("Stop emails", StringComparison.Ordinal)));
+        Assert.DoesNotContain(lines, l => l.StartsWith("Results:", StringComparison.Ordinal));
+    }
 }

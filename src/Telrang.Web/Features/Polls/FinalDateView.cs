@@ -1,4 +1,5 @@
 using Telrang.Core.Polls;
+using Telrang.Web.Features.Mail;
 using Telrang.Web.Features.Voting;
 
 namespace Telrang.Web.Features.Polls;
@@ -73,7 +74,7 @@ public sealed class FinalDateView(IReadOnlyDictionary<string, string> picks, boo
         foreach (var p in picks)
         {
             sb.Append("Final date");
-            if (d.Questions.Count > 1) sb.Append(" (").Append(BallotService.QuestionLabel(d, p.Question)).Append(')');
+            if (d.Questions.Count > 1) sb.Append(" (").Append(MailText.Line(BallotService.QuestionLabel(d, p.Question))).Append(')');
             sb.Append(": ").Append(Text(p.Option, d.TimeZone)).Append('\n')
                 .Append("Calendar file: ").Append(linkBase).Append(IcsHref(encodedId, p.Question.Key)).Append("\n\n");
         }

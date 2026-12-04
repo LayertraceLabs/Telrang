@@ -1755,6 +1755,12 @@ DSL source-size limit is gone (§20.4).
   times stay meanwhile, which is all the cooldown, the daily maximum and the hourly cap count.
 - Message types: invite, password reset, email verification, results ready (cleanup round), (later) poll
   invite by email.
+- Text written by people (a poll title, a question, the instance's name) goes into a subject or body through
+  `MailText.Line` only: line breaks and other controls become a space, format and private-use characters are dropped,
+  so a value stored before the title check (or written past it) cannot add lines that read as the mail's own ("Results:",
+  "Stop emails"). The queue makes every subject one line as well (`MailQueue.Subject`, also on sending), so no caller
+  can add a header. The validator refuses controls and invisible formatting characters in the poll title as in every
+  other single-line text; a stored title with them is named on the next edit until it is fixed.
 - Operator's DNS still needs SPF/DKIM/DMARC for the from domain; document it.
 
 ### 14.6 Password recovery [5a done]

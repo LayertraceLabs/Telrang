@@ -158,6 +158,7 @@ public sealed class PollSweepService(
             if (now - PollState.ClosedOn(poll.ClosedAt, poll.ClosesAt) > NotifyMaxAge) continue;
             var pollId = poll.Id;
             var encoded = PollId.Encode(pollId);
+            var title = MailText.Line(poll.Title);
             var finals = "";
             if (poll.FinalJson is not null)
             {
@@ -177,12 +178,12 @@ public sealed class PollSweepService(
                 if (emails.Reveal(r.Email) is not { } address || !await AccountGate.MayActAsync(db, r.Id, ct, verifiedEmail: true)) continue;
                 if (await access.GetAsync(db, encoded, VisitorContext.ForUser(r.Id), tracking: false, ct) is not { CanSeeResults: true }) continue;
                 var body = new StringBuilder()
-                    .Append('“').Append(poll.Title).Append("” has closed (").Append(PollText.KindLine(poll.Type, poll.QuestionCount, poll.PageCount)).Append(").\n\n")
+                    .Append('“').Append(title).Append("” has closed (").Append(PollText.KindLine(poll.Type, poll.QuestionCount, poll.PageCount)).Append(").\n\n")
                     .Append(finals)
                     .Append("Results: ").Append(linkBase).Append("p/").Append(encoded).Append("/results\n\n")
                     .Append("Stop emails about this poll: ").Append(linkBase).Append("notify/off/").Append(UnsubscribeToken(r.Id, pollId)).Append('\n')
                     .ToString();
-                if (await mail.EnqueueAsync(address, $"Poll closed: {poll.Title}", body, MailType.ResultsReady, ct: ct)) queued++;
+                if (await mail.EnqueueAsync(address, $"Poll closed: {title}", body, MailType.ResultsReady, ct: ct)) queued++;
             }
         }
         return queued;
@@ -231,17 +232,18 @@ public sealed class PollSweepService(
                 : await db.Polls.Where(p => p.Id == pollId && p.FinalMailDueAt == due && p.FinalJson == stored.FinalJson)
                     .ExecuteUpdateAsync(u => u.SetProperty(p => p.FinalMailDueAt, (DateTimeOffset?)null).SetProperty(p => p.FinalMailedAt, now), ct);
             if (claimed != 1 || finals.Length == 0) continue;
+            var title = MailText.Line(poll.Title);
             foreach (var r in await SubscribersAsync(db, pollId, ct))
             {
                 if (emails.Reveal(r.Email) is not { } address || !await AccountGate.MayActAsync(db, r.Id, ct, verifiedEmail: true)) continue;
                 if (await access.GetAsync(db, encoded, VisitorContext.ForUser(r.Id), tracking: false, ct) is not { CanSeeResults: true }) continue;
                 var body = new StringBuilder()
-                    .Append('“').Append(poll.Title).Append("”\n\n")
+                    .Append('“').Append(title).Append("”\n\n")
                     .Append(finals)
                     .Append("Poll: ").Append(linkBase).Append("p/").Append(encoded).Append("\n\n")
                     .Append("Stop emails about this poll: ").Append(linkBase).Append("notify/off/").Append(UnsubscribeToken(r.Id, pollId)).Append('\n')
                     .ToString();
-                if (await mail.EnqueueAsync(address, $"Final date: {poll.Title}", body, MailType.FinalDate, ct: ct)) queued++;
+                if (await mail.EnqueueAsync(address, $"Final date: {title}", body, MailType.FinalDate, ct: ct)) queued++;
             }
         }
         return queued;
