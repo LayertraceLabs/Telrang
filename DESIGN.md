@@ -1605,6 +1605,10 @@ Finding IDs (AV-, R2-, R3-) refer to internal audit and pentest reports; each en
 - 2026-12-04 (0.4.1): final date for dates questions ("Pick and close", calendar file, one mail) and a second line
   with the time in the viewer's zone are decided (§35.1, §35.2). Conditional pages were redrawn as "Only if" rules on
   pages, groups and questions, set by ticking answers (§35.3, proposed).
+- 2026-12-04 (0.4.1, conditions): "Only if" rules are decided as drawn in §35.3: set by ticking answers, on pages,
+  groups and questions, and a question may depend on one on its own page (shown and hidden in the browser, judged by
+  the server; without JS it stays visible with its rule as a label). The browser part is a plain module in
+  `wwwroot/js`, no build step and no Node in the app.
 - 2026-12-04 (§35.1 implemented): the final date is mailed by the sweep, not at the pick, so "at most one an hour, the
   last pick wins" holds without a queue of its own; the close mail carries it when it goes first. The pick is offered on
   the list view's rows only, and an open poll's pick asks once before it closes the poll. Details in §35.1.
@@ -3264,7 +3268,7 @@ both sets). Choices made on the way:
 - No "move to page" control for questions (step buttons only).
 - The simple ranked, points and dates preview still lists options instead of using the vote widgets.
 
-## 35. 0.4.1: final date, times in the viewer's zone, conditions (§35.1–35.2 decided 2026-12-04; §35.3 proposed)
+## 35. 0.4.1: final date, times in the viewer's zone, conditions (decided 2026-12-04)
 
 Two features set aside in 0.4. "Voters see who can when" from the old list already exists: the ballots view with
 "Show ballots" (§33).
@@ -3350,7 +3354,7 @@ Implemented (2026-12-04): details the spec left open.
   `Intl.DateTimeFormat` in the browser's zone on load (the vote page through `vote.js`, the results page loads it as a
   module) and again after the owner's live results swap the content (`telrang:results-replaced` from `results-live.js`).
 
-### 35.3 Conditions: "Only if" (proposed 2026-12-04, replaces the one-condition-per-page draft)
+### 35.3 Conditions: "Only if" (decided 2026-12-04)
 Aim: rules strong enough for a real form, set up without an expression language and without operator dropdowns or
 text boxes. The owner does not write a rule; they **tick the answers that lead here**.
 
