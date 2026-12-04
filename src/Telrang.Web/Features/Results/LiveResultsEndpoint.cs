@@ -42,7 +42,7 @@ public static class LiveResultsEndpoint
 
     private static async Task<IResult> HandleAsync(string id, HttpContext http, UserManager<ApplicationUser> users,
         IDbContextFactory<ApplicationDbContext> dbFactory, PollAccessService access, PollChangeNotifier notifier,
-        LiveStreamLimiter limiter, AbuseTracker abuse, BlockedRangeService ranges, TimeProvider time,
+        LiveStreamLimiter limiter, AbuseTracker abuse, BlockedRangeService ranges, AuthSessionStore sessions, TimeProvider time,
         IOptions<IdentityOptions> identityOptions, IHostApplicationLifetime lifetime, ILoggerFactory loggers)
     {
         // DESIGN.md §34.8: a disabled poll answers 410 here too, for everyone but its owner and admins (who get the owner check).
@@ -51,8 +51,8 @@ public static class LiveResultsEndpoint
             return Polls.PollUnavailable.Result();
         if (signedInId is not { } userId) return TypedResults.NotFound();
         var check = new AccessCheck(id, userId, http.User.IsInRole(AppRoles.Admin), http.Connection.RemoteIpAddress,
-            http.User.FindFirstValue(identityOptions.Value.ClaimsIdentity.SecurityStampClaimType),
-            dbFactory, access, abuse, ranges, time, loggers.CreateLogger(typeof(LiveResultsEndpoint)));
+            http.User.FindFirstValue(identityOptions.Value.ClaimsIdentity.SecurityStampClaimType), AuthSessionStore.SessionIdOf(http),
+            dbFactory, access, abuse, ranges, sessions, time, loggers.CreateLogger(typeof(LiveResultsEndpoint)));
         if (await check.RunAsync(http.RequestAborted) is not { } poll) return TypedResults.NotFound();
 
         if (limiter.TryAcquire(ClientKeys.ForAbuse(http), userId) is not { } lease)
@@ -170,21 +170,25 @@ public static class LiveResultsEndpoint
     }
 
     /// <summary>
-    /// Owner + account checks for one stream, run on connect and before every event. Besides <c>CanEdit</c> and
+    /// Owner + account checks for one stream, run on connect and before every event and ping. Besides <c>CanEdit</c> and
     /// <see cref="AccountGate.MayActAsync"/> it ends the stream for what the request pipeline would have refused had the
-    /// event been a new request: a blocked address or account (<see cref="AbuseBlockMiddleware"/>; admins exempt, as there),
-    /// a locked account, and a security stamp that changed since the stream opened (sign-out everywhere, password reset).
+    /// event been a new request: a sign-in session that ended (sign-out, "log out everywhere", a revocation, expiry;
+    /// <see cref="AuthSessionStore.IsLiveAsync"/>), a blocked address or account (<see cref="AbuseBlockMiddleware"/>; admins
+    /// exempt, as there, while the database still says admin), a locked account, and a security stamp that changed since
+    /// the stream opened (password reset).
     /// </summary>
-    private sealed class AccessCheck(string encodedId, string userId, bool admin, IPAddress? address, string? stamp,
+    private sealed class AccessCheck(string encodedId, string userId, bool admin, IPAddress? address, string? stamp, string? sessionId,
         IDbContextFactory<ApplicationDbContext> dbFactory, PollAccessService access, AbuseTracker abuse, BlockedRangeService ranges,
-        TimeProvider time, ILogger logger)
+        AuthSessionStore sessions, TimeProvider time, ILogger logger)
     {
         public async Task<Poll?> RunAsync(CancellationToken ct)
         {
             try
             {
-                if (!admin && (ranges.IsBlocked(address) || abuse.Find(address, userId) is not null)) return null;
+                if (!await sessions.IsLiveAsync(sessionId, userId, stamp, ct)) return null;
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
+                if ((ranges.IsBlocked(address) || abuse.Find(address, userId) is not null)
+                    && !(admin && await Admin.AdminService.IsAdminInDatabaseAsync(db, userId, ct))) return null;
                 if (!await AccountGate.MayActAsync(db, userId, ct)) return null;
                 var user = await db.Users.AsNoTracking().Where(u => u.Id == userId)
                     .Select(u => new { u.SecurityStamp, u.LockoutEnd }).SingleOrDefaultAsync(ct);

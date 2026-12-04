@@ -1622,6 +1622,12 @@ Finding IDs (AV-, R2-, R3-) refer to internal audit and pentest reports; each en
 - 2026-12-04 (§35.3 review): the browser reads answers as `BallotForm` does (.NET white space, the same cuts and number
   limits), checked against Core by one shared table (`tests/show-if-cases.json`); draft-only keys are never reissued
   while a rule names them; dead ticks get their own chip; change log labels are cut whole with "…".
+- 2026-12-04 (pentest round 5): three fixes. The poll title refuses controls and invisible formatting characters like
+  every other single-line text (a stored one is named on the next edit), and every mail quotes people's text through
+  `MailText.Line`, every subject one line (§14.5), so a title can no longer write lines that pass for the mail's own. A
+  dates option at a time the poll's zone skips is refused on create and for new or changed options; one stored before
+  is left alone (§18.1). The owner's live stream checks its sign-in session row with every event and ping, so a sign-out
+  ends it at once (§21.2).
 
 ## 14. Phase 5 (approved 2026-10-25; 5a, 5b part 1 and 5b part 2 implemented)
 
@@ -2187,9 +2193,11 @@ Status: **implemented** (2026-10-31): `PollChangeNotifier`, `LiveResultsEndpoint
 side: the stream sends one `ping` at once on open (flushes the headers, so the browser's `open` fires and the "Live"
 badge shows, and carries `retry: 3000`), and every event carries the retry, not only the last; the per-event check
 also ends the stream for a blocked address or account (as `AbuseBlockMiddleware` would refuse a new request; admins
-exempt, as there), a locked account and a security stamp changed since the stream opened (sign-out everywhere,
-password reset); the endpoint is `AllowAnonymous` so an anonymous or gated visitor gets the handler's 404, not a login
-or enrolment redirect; account deletion (which deletes the account's polls) ends their streams too; a cap refusal is a
+exempt, as there, while the database still holds the role), a locked account, a security stamp changed since the stream
+opened (sign-out everywhere, password reset) and a sign-in session that ended: the check looks up the `AuthSessions` row
+the request was signed in with (`AuthSessionStore.IsLiveAsync`, by primary key, with the account's stamp), so a
+sign-out, a revocation or an expiry ends the stream at its next event or ping, not at its 10-minute lifetime; the
+endpoint is `AllowAnonymous` so an anonymous or gated visitor gets the handler's 404, not a login or enrolment redirect; account deletion (which deletes the account's polls) ends their streams too; a cap refusal is a
 `RateLimited` abuse signal, as for circuits, and the `unknown` client key is capped like any other; the module gives
 up whenever `EventSource` does (`readyState` CLOSED: any non-200 answer, so also a proxy's 502; it cannot see the
 status), the Refresh button stays. Results links on My polls and the share page carry `data-enhance-nav="false"`; the

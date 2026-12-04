@@ -391,6 +391,73 @@ public sealed class LiveResultsStreamTests
         Assert.Null(await reader.NextAsync());
     }
 
+    private static async Task LogOutAsync(HttpClient browser)
+    {
+        var logout = await AppFactory.SubmitFormAsync(browser, "/Account/Logout", "", new Dictionary<string, string> { ["returnUrl"] = "" },
+            tokenSourcePath: "/polls");
+        Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
+    }
+
+    [Fact]
+    public async Task Signing_out_ends_the_open_stream_at_its_next_event_or_ping()
+    {
+        var (factory, clock, ownerId) = await StartAsync();
+        await using var _f = factory;
+        var id = await CreatePollAsync(factory, ownerId, RankedDraft());
+        var leaving = await LoggedInBrowserAsync(factory, "o@example.com");
+        var staying = await LoggedInBrowserAsync(factory, "o@example.com");
+
+        // At the next event; the stream of the owner's other session goes on.
+        await using (var gone = await OpenOkAsync(leaving, id))
+        await using (var kept = await OpenOkAsync(staying, id))
+        {
+            await LogOutAsync(leaving);
+            await VoteAsync(factory, id, "v1");
+            Assert.Null(await gone.NextAsync());
+            Assert.Equal(new SseEvent("changed", "", "3000"), await kept.NextAsync());
+        }
+
+        // At the next ping, with nothing changing; the reconnect is 404.
+        var pinged = await LoggedInBrowserAsync(factory, "o@example.com");
+        await using var reader = await OpenOkAsync(pinged, id);
+        await LogOutAsync(pinged);
+        Assert.Null(await reader.NextAdvancingAsync(clock, TimeSpan.FromSeconds(5)));
+        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(pinged, id)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Revoked_sessions_and_a_new_security_stamp_end_the_open_stream_at_its_next_ping()
+    {
+        var (factory, clock, ownerId) = await StartAsync();
+        await using var _f = factory;
+        var id = await CreatePollAsync(factory, ownerId, RankedDraft());
+
+        await using (var reader = await OpenOkAsync(await LoggedInBrowserAsync(factory, "o@example.com"), id))
+        {
+            Assert.True(await factory.Services.GetRequiredService<AuthSessionStore>().RevokeAllAsync(ownerId) > 0);
+            Assert.Null(await reader.NextAdvancingAsync(clock, TimeSpan.FromSeconds(5)));
+        }
+
+        await using (var reader = await OpenOkAsync(await LoggedInBrowserAsync(factory, "o@example.com"), id))
+        {
+            await WithScope(factory, async sp =>
+            {
+                var users = sp.GetRequiredService<UserManager<ApplicationUser>>();
+                return await users.UpdateSecurityStampAsync((await users.FindByIdAsync(ownerId))!);
+            });
+            Assert.Null(await reader.NextAdvancingAsync(clock, TimeSpan.FromSeconds(5)));
+        }
+
+        // A session nobody ended streams on: ping after ping.
+        await using (var reader = await OpenOkAsync(await LoggedInBrowserAsync(factory, "o@example.com"), id))
+        {
+            Assert.Equal(Ping, await reader.NextAdvancingAsync(clock, TimeSpan.FromSeconds(5)));
+            Assert.Equal(Ping, await reader.NextAdvancingAsync(clock, TimeSpan.FromSeconds(5)));
+            await VoteAsync(factory, id, "v1");
+            Assert.Equal("changed", (await reader.NextAsync())!.Type);
+        }
+    }
+
     [Fact]
     public async Task Pings_keep_the_stream_alive_until_its_lifetime_ends()
     {
