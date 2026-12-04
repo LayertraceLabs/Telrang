@@ -50,7 +50,8 @@ public sealed class AccountService(
     private static readonly SemaphoreSlim AdminSetupLock = new(1, 1);
     private static readonly EmailAddressAttribute EmailFormat = new();
 
-    private string AppName => settings.AppName;
+    /// <summary>The instance's name as the mails here quote it: one line (<see cref="MailText"/>).</summary>
+    private string AppName => MailText.Line(settings.AppName);
 
     /// <summary>Base URL for a link shown on the page (see <see cref="SettingsService.LinkBase"/>); never for mailed links.</summary>
     public string LinkBase(string requestBaseUri) => settings.LinkBase(requestBaseUri);
@@ -393,7 +394,7 @@ public sealed class AccountService(
         if (oldEmail is not null && !string.Equals(oldEmail, newEmail, StringComparison.OrdinalIgnoreCase))
         {
             await mail.EnqueueAsync(oldEmail, $"Your {AppName} email was changed",
-                $"The login email of your {AppName} account was changed to {newEmail}. If this was not you, contact the administrator.",
+                $"The login email of your {AppName} account was changed to {MailText.Line(newEmail)}. If this was not you, contact the administrator.",
                 MailType.EmailChangeNotice, ct: ct);
         }
         return IdentityResult.Success;

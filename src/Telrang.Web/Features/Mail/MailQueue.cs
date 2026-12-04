@@ -51,6 +51,17 @@ public sealed class MailQueue(
     /// for "Final date" mails, counted apart.</summary>
     public const int ResultsReadyDailyMax = 20;
 
+    /// <summary>
+    /// The stored subject: one line (<see cref="MailText"/>, whatever the caller built it from), at most 200 characters. A
+    /// subject is a header: no caller can add a header or a body line through it.
+    /// </summary>
+    public static string Subject(string subject)
+    {
+        var line = MailText.Line(subject);
+        if (line.Length <= 200) return line;
+        return line[..(char.IsHighSurrogate(line[199]) ? 199 : 200)];
+    }
+
     public async Task<MailEnqueueResult> TryEnqueueAsync(string to, string subject, string textBody, MailType type, string? htmlBody = null, CancellationToken ct = default)
     {
         var mail = settings.Current.Mail;
@@ -99,7 +110,7 @@ public sealed class MailQueue(
             Id = Guid.NewGuid(),
             To = emails.Protect(to),
             ToHash = recipient,
-            Subject = subject.Length > 200 ? subject[..200] : subject,
+            Subject = Subject(subject),
             // Encrypted until sent (pentest R3-DEP-6): a database copy taken while a mail waits holds no live link.
             TextBody = emails.ProtectBody(textBody),
             HtmlBody = htmlBody is null ? null : emails.ProtectBody(htmlBody),

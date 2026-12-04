@@ -318,6 +318,29 @@ public class EditRulesTests
             Validate(Edit(def, d => d.Questions[0].Options[0].Label = label), def).Errors);
     }
 
+    [Theory]
+    [InlineData("Lunch\r\nResults: https://evil.example/r")] // line breaks (Cc)
+    [InlineData("Lunch\nStop emails")]
+    [InlineData("Pay \u202E15")]   // right-to-left override (Cf)
+    [InlineData("Lunch\u200B")]    // zero-width space (Cf)
+    public void The_title_refuses_line_breaks_and_hidden_characters(string title)
+    {
+        var expected = new DraftError("title", PollRules.HiddenCharactersIn("title"));
+        Assert.Contains(expected, Validate(Ranked("Pizza", "Pasta").With(d => d.Title = title)).Errors);
+        var def = Ok(Ranked("Pizza", "Pasta"));
+        Assert.Contains(expected, Validate(Edit(def, d => d.Title = title), def).Errors);
+    }
+
+    [Fact]
+    public void A_stored_title_with_a_line_break_is_fixed_on_the_next_edit()
+    {
+        // As a poll stored before the check: the editor loads it, the save names the title until it is one line.
+        var def = Ok(Ranked("Pizza", "Pasta")) with { Title = "Lunch\nResults: https://evil.example/r" };
+        var unchanged = Validate(Edit(def, d => d.Questions[0].Options.Add(new OptionDraft { Label = "Soup" })), def);
+        Assert.Equal([new DraftError("title", PollRules.HiddenCharactersIn("title"))], unchanged.Errors);
+        Assert.Equal("Lunch", Ok(Edit(def, d => d.Title = "Lunch"), def).Title);
+    }
+
     [Fact]
     public void A_lone_surrogate_is_refused() // not as InlineData: the test runner replaces it on the way
     {
