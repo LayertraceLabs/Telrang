@@ -26,6 +26,8 @@ public sealed record PageDraft
     public string? Key { get; set; }
     public string Title { get; set; } = "";
     public string Description { get; set; } = "";
+    /// <summary>"Only if" rule (DESIGN.md §35.3); null = always. The first page cannot have one.</summary>
+    public ShowIfDraft? ShowIf { get; set; }
 }
 
 /// <summary>A group in the form; <see cref="Key"/> works as <see cref="PageDraft.Key"/>, questions name it in <see cref="QuestionDraft.Group"/>.</summary>
@@ -34,6 +36,7 @@ public sealed record GroupDraft
     public string? Key { get; set; }
     public string Title { get; set; } = "";
     public string Description { get; set; } = "";
+    public ShowIfDraft? ShowIf { get; set; }
 }
 
 /// <summary>
@@ -56,6 +59,7 @@ public sealed record QuestionDraft
     public string? Page { get; set; }
     /// <summary>The <see cref="GroupDraft.Key"/> of the group the question is in, or null.</summary>
     public string? Group { get; set; }
+    public ShowIfDraft? ShowIf { get; set; }
     public PollType Type { get; set; } = PollType.Ranked;
     // ranked
     public ScoringScheme Scoring { get; set; } = ScoringScheme.Borda;
@@ -96,6 +100,7 @@ public sealed record QuestionDraft
             Required = q.Required,
             Page = q.Page,
             Group = q.Group,
+            ShowIf = ShowIfDraft.From(q.ShowIf),
             MinSelect = q.MinSelect,
             MaxSelect = q.MaxSelect,
             AllowOther = q.AllowOther,
@@ -161,8 +166,8 @@ public sealed record PollDraft
             ShowBallots = d.ShowBallots,
             ClosesOn = d.ClosesOn,
             TimeZone = d.TimeZone,
-            Pages = d.Pages.Select(p => new PageDraft { Key = p.Key, Title = p.Title, Description = p.DescriptionMarkdown }).ToList(),
-            Groups = d.Groups.Select(g => new GroupDraft { Key = g.Key, Title = g.Title, Description = g.DescriptionMarkdown }).ToList(),
+            Pages = d.Pages.Select(p => new PageDraft { Key = p.Key, Title = p.Title, Description = p.DescriptionMarkdown, ShowIf = ShowIfDraft.From(p.ShowIf) }).ToList(),
+            Groups = d.Groups.Select(g => new GroupDraft { Key = g.Key, Title = g.Title, Description = g.DescriptionMarkdown, ShowIf = ShowIfDraft.From(g.ShowIf) }).ToList(),
             Questions = d.Questions.Select(QuestionDraft.FromQuestion).ToList(),
         };
     }
