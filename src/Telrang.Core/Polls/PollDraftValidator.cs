@@ -112,6 +112,9 @@ public static class PollDraftValidator
 
         var multi = draftQuestions.Count > 1;
         var questions = new List<PollQuestion>(draftQuestions.Count);
+        var built = new PollQuestion?[draftQuestions.Count];
+        var finalKeys = new string[draftQuestions.Count];
+        var optionMaps = new Dictionary<string, string>?[draftQuestions.Count];
         var lastPage = -1;
         string? previousGroup = null;
         var closedGroups = new HashSet<string>(StringComparer.Ordinal);
@@ -122,6 +125,7 @@ public static class PollDraftValidator
         {
             var path = $"questions[{qi}]";
             var key = matched[qi]?.Key ?? PollRules.NumberedKey('q', ++issuedQuestions);
+            finalKeys[qi] = key;
 
             var pageKey = Reference(draftQuestions[qi]?.Page);
             string? page = null;
@@ -157,8 +161,14 @@ public static class PollDraftValidator
             if (previousGroup is not null && previousGroup != group) closedGroups.Add(previousGroup);
             previousGroup = group;
 
-            var question = ValidateQuestion(draftQuestions[qi], path, limits, matched[qi], key, multi, page, group, errors);
-            if (question is not null) questions.Add(question);
+            var question = ValidateQuestion(draftQuestions[qi], path, limits, matched[qi], key, multi, page, group, errors, out optionMaps[qi]);
+            built[qi] = question;
+        }
+        var rules = ValidateRules(draftQuestions, draftPages, draftGroups, pages, groups, pageIndex, built, finalKeys, optionMaps, stored, limits, errors);
+        for (var qi = 0; qi < built.Length; qi++)
+        {
+            if (built[qi] is not { } built1) continue;
+            questions.Add(rules.Questions[qi] is { } r ? built1 with { ShowIf = r } : built1);
         }
         for (var i = 0; i < pages.Items.Count; i++)
             if (!usedPages.Contains(pages.Items[i].Key) && !errors.Any(e => e.Field == $"pages[{i}].title" || e.Field == $"pages[{i}].key"))
@@ -179,8 +189,8 @@ public static class PollDraftValidator
             Responses = draft.Responses,
             ClosesOn = draft.ClosesOn,
             TimeZone = timeZone,
-            Pages = pages.Items.Count == 0 ? Array.Empty<PollPage>() : pages.Items.Select(p => new PollPage(p.Key, p.Title, p.Description)).ToList(),
-            Groups = groups.Items.Count == 0 ? Array.Empty<PollGroup>() : groups.Items.Select(g => new PollGroup(g.Key, g.Title, g.Description)).ToList(),
+            Pages = pages.Items.Count == 0 ? Array.Empty<PollPage>() : pages.Items.Select((p, i) => new PollPage(p.Key, p.Title, p.Description) { ShowIf = rules.Pages[i] }).ToList(),
+            Groups = groups.Items.Count == 0 ? Array.Empty<PollGroup>() : groups.Items.Select((g, i) => new PollGroup(g.Key, g.Title, g.Description) { ShowIf = rules.Groups[i] }).ToList(),
             QuestionsIssued = issuedQuestions,
             PagesIssued = pages.Issued,
             GroupsIssued = groups.Issued,
@@ -233,8 +243,10 @@ public static class PollDraftValidator
     }
 
     private static PollQuestion? ValidateQuestion(QuestionDraft q, string path, PollLimits limits, PollQuestion? existing, string key, bool multi,
-        string? page, string? group, List<DraftError> errors)
+        string? page, string? group, List<DraftError> errors,
+        out Dictionary<string, string>? optionKeys)
     {
+        optionKeys = null;
         var before = errors.Count;
         void Err(string field, string message) => errors.Add(new DraftError($"{path}.{field}", message));
         if (q is null) { errors.Add(new DraftError(path, "Add the question.")); return null; }
@@ -460,6 +472,8 @@ public static class PollDraftValidator
         if (type == PollType.Dates)
             rows = rows.OrderBy(r => r.Date).ThenBy(r => r.Start).ThenBy(r => r.End).ToList();
         var (keys, issued) = AssignKeys(rows, existing);
+        optionKeys = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < rows.Count; i++) if (rows[i].Key is { Length: > 0 } rk) optionKeys.TryAdd(rk, keys[i]);
         var options = rows.Select((r, i) => new PollOption(keys[i], r.Label, r.Description)
         {
             Date = r.Date,
@@ -494,6 +508,164 @@ public static class PollDraftValidator
             Decimals = decimals,
             Unit = unit,
         };
+    }
+
+    // ---- "Only if" rules (DESIGN.md §35.3) ----
+
+    private sealed record RuleResult(ShowIf?[] Pages, ShowIf?[] Groups, ShowIf?[] Questions);
+
+    /// <summary>
+    /// Checks every page, group and question rule and returns the stored form (final question and option keys). A test names
+    /// a question by the draft's own key (<see cref="QuestionDraft.Key"/>). Tests on a question that failed its own checks
+    /// are not judged (its errors are reported already). Rules are layout, so edits may add, change and remove them freely.
+    /// </summary>
+    private static RuleResult ValidateRules(IReadOnlyList<QuestionDraft> draftQuestions, IReadOnlyList<PageDraft> draftPages,
+        IReadOnlyList<GroupDraft> draftGroups, Layout pages, Layout groups, Dictionary<string, int> pageIndex, PollQuestion?[] built,
+        string[] finalKeys, Dictionary<string, string>?[] optionMaps, IReadOnlyList<PollQuestion> stored, PollLimits limits, List<DraftError> errors)
+    {
+        var pageRules = new ShowIf?[pages.Items.Count];
+        var groupRules = new ShowIf?[groups.Items.Count];
+        var questionRules = new ShowIf?[draftQuestions.Count];
+
+        var byDraftKey = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < draftQuestions.Count; i++)
+            if (Reference(draftQuestions[i]?.Key) is { } k) byDraftKey.TryAdd(k, i);
+        var storedByKey = stored.ToDictionary(q => q.Key, StringComparer.Ordinal);
+
+        // Where each item starts in the flat order, and which page a question is on.
+        var pageOf = new int[draftQuestions.Count];
+        for (var i = 0; i < draftQuestions.Count; i++)
+            pageOf[i] = Reference(draftQuestions[i]?.Page) is { } pk && pages.Keys.TryGetValue(pk, out var pf) && pageIndex.TryGetValue(pf, out var px) ? px : -1;
+
+        ShowIf? Check(ShowIfDraft? rule, string field, int ownIndex, int ownPage)
+        {
+            if (rule is null) return null;
+            if (rule.Cases is null || rule.Cases.Count == 0) return null;
+            if (rule.Cases.Count > limits.ShowCasesMax)
+            {
+                errors.Add(new DraftError($"{field}.cases", PollRules.TooManyCases(limits.ShowCasesMax, rule.Cases.Count)));
+                return null;
+            }
+            var before = errors.Count;
+            var cases = new List<ShowCase>();
+            for (var c = 0; c < rule.Cases.Count; c++)
+            {
+                var path = $"{field}.cases[{c}]";
+                var tests = rule.Cases[c]?.Tests;
+                if (tests is null || tests.Count == 0) { errors.Add(new DraftError(path, PollRules.EmptyCase)); continue; }
+                if (tests.Count > limits.ShowTestsMax)
+                {
+                    errors.Add(new DraftError($"{path}.tests", PollRules.TooManyTests(limits.ShowTestsMax, tests.Count)));
+                    continue;
+                }
+                var done = new List<ShowTest>();
+                var used = new HashSet<string>(StringComparer.Ordinal);
+                for (var t = 0; t < tests.Count; t++)
+                {
+                    var test = Test(tests[t], $"{path}.tests[{t}]", field, ownIndex, ownPage);
+                    if (test is null) continue;
+                    if (!used.Add(test.Question)) errors.Add(new DraftError($"{path}.tests[{t}].question", PollRules.SameQuestionTwice));
+                    else done.Add(test);
+                }
+                cases.Add(new ShowCase(done));
+            }
+            return errors.Count > before || cases.Count == 0 ? null : new ShowIf(cases);
+        }
+
+        ShowTest? Test(ShowTestDraft? t, string path, string itemField, int ownIndex, int ownPage)
+        {
+            if (t is null || Reference(t.Question) is not { } named)
+            {
+                errors.Add(new DraftError($"{path}.question", PollRules.NeedRuleQuestion));
+                return null;
+            }
+            if (!byDraftKey.TryGetValue(named, out var src))
+            {
+                errors.Add(storedByKey.ContainsKey(named)
+                    ? new DraftError(itemField, PollRules.ChangeRule)
+                    : new DraftError($"{path}.question", PollRules.NeedRuleQuestion));
+                return null;
+            }
+            // Order: a page looks at earlier pages only; a group or question at earlier questions (the same page is fine).
+            var earlier = ownPage >= 0 && itemField.StartsWith("pages[", StringComparison.Ordinal) ? pageOf[src] >= 0 && pageOf[src] < ownPage : src < ownIndex;
+            if (!earlier)
+            {
+                errors.Add(new DraftError($"{path}.question", itemField.StartsWith("pages[", StringComparison.Ordinal) ? PollRules.RuleNeedsEarlierPage : PollRules.RuleNeedsEarlier));
+                return null;
+            }
+            if (built[src] is not { } source) return null; // its own errors are reported
+
+            var options = new List<string>();
+            var given = t.Options ?? [];
+            if (given.Count > limits.OptionsMax + 1)
+            {
+                errors.Add(new DraftError($"{path}.options", PollRules.TooManyOptions(limits.OptionsMax + 1, given.Count)));
+                return null;
+            }
+            var ok = true;
+            var map = optionMaps[src];
+            foreach (var o in given)
+            {
+                if (o == Conditions.OtherKey)
+                {
+                    if (source.Type == PollType.Choice && source.AllowOther) { if (!options.Contains(o)) options.Add(o); }
+                    else { errors.Add(new DraftError($"{path}.options", PollRules.NeedRuleOption)); ok = false; }
+                    continue;
+                }
+                var final = o is not null && map is not null && map.TryGetValue(o, out var m) ? m : o;
+                if (final is not null && source.Options.Any(x => x.Key == final)) { if (!options.Contains(final)) options.Add(final); }
+                else
+                {
+                    var removed = final is not null && storedByKey.TryGetValue(finalKeys[src], out var was) && was.Options.Any(x => x.Key == o);
+                    errors.Add(removed ? new DraftError(itemField, PollRules.ChangeRule) : new DraftError($"{path}.options", PollRules.NeedRuleOption));
+                    ok = false;
+                }
+            }
+
+            var options0 = given.Count > 0;
+            var range = t.Min is not null || t.Max is not null;
+            if (options0 && source.Type is not (PollType.Choice or PollType.Ranked))
+            {
+                errors.Add(new DraftError($"{path}.options", PollRules.NoOptionTest));
+                ok = false;
+            }
+            if (range)
+            {
+                if (source.Type != PollType.Number)
+                {
+                    errors.Add(new DraftError($"{path}.min", PollRules.NoRangeTest));
+                    ok = false;
+                }
+                else
+                {
+                    if (t.Min is decimal a && Math.Abs(a) > PollRules.NumberAbsMax) { errors.Add(new DraftError($"{path}.min", PollRules.NumberTooBig())); ok = false; }
+                    else if (t.Min is decimal a2 && PollRules.Scale(a2) > source.Decimals) { errors.Add(new DraftError($"{path}.min", PollRules.TooManyDecimals(source.Decimals))); ok = false; }
+                    if (t.Max is decimal z && Math.Abs(z) > PollRules.NumberAbsMax) { errors.Add(new DraftError($"{path}.max", PollRules.NumberTooBig())); ok = false; }
+                    else if (t.Max is decimal z2 && PollRules.Scale(z2) > source.Decimals) { errors.Add(new DraftError($"{path}.max", PollRules.TooManyDecimals(source.Decimals))); ok = false; }
+                    if (t.Min is decimal lo && t.Max is decimal hi && lo > hi) { errors.Add(new DraftError($"{path}.min", "Lower the minimum to the maximum or less.")); ok = false; }
+                }
+            }
+            if (options0 && range) { errors.Add(new DraftError($"{path}.options", PollRules.OptionsOrRange)); ok = false; }
+            if (!ok) return null;
+            return new ShowTest(finalKeys[src]) { Options = options, Not = t.Not, Min = t.Min, Max = t.Max };
+        }
+
+        for (var i = 0; i < pages.Items.Count; i++)
+        {
+            var rule = draftPages[i]?.ShowIf;
+            if (rule is { Cases.Count: > 0 } && i == 0) { errors.Add(new DraftError("pages[0].showIf", PollRules.FirstPageAlways)); continue; }
+            pageRules[i] = Check(rule, $"pages[{i}].showIf", -1, i);
+        }
+        for (var i = 0; i < groups.Items.Count; i++)
+        {
+            // A group's rule counts from the group's first question.
+            var first = Enumerable.Range(0, draftQuestions.Count).FirstOrDefault(q => Reference(draftQuestions[q]?.Group) is { } gk && groups.Keys.TryGetValue(gk, out var gf) && gf == groups.Items[i].Key, -1);
+            if (first < 0) continue; // empty group: reported elsewhere
+            groupRules[i] = Check(draftGroups[i]?.ShowIf, $"groups[{i}].showIf", first, -1);
+        }
+        for (var i = 0; i < draftQuestions.Count; i++)
+            if (draftQuestions[i] is { } dq) questionRules[i] = Check(dq.ShowIf, $"questions[{i}].showIf", i, -1);
+        return new RuleResult(pageRules, groupRules, questionRules);
     }
 
     private sealed record Row(string? Key, string Label, string Description, DateOnly? Date, TimeOnly? Start, TimeOnly? End);

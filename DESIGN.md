@@ -3397,3 +3397,22 @@ text boxes. The owner does not write a rule; they **tick the answers that lead h
   heading carries its rule; the response count per question shows how many reached it.
 - Not in 0.4.1: skip-to-page, nested cases (and inside or inside and), comparing two answers, piping answers into
   later text, quiz scoring.
+
+**Implemented (Core, 2026-12-04): details the spec left open.**
+- **Model.** `ShowIf`/`ShowCase`/`ShowTest` on `PollPage`, `PollGroup`, `PollQuestion` (omitted from the JSON when null, so stored
+  definitions are unchanged) and `ShowIfDraft` on the three drafts. A rule with no cases is no rule (the validator stores null).
+- **Draft keys.** A test names a question by the draft's own `QuestionDraft.Key` and an option by `OptionDraft.Key`: a stored
+  key, or any text unique in the draft for a new item. The validator rewrites them to the final keys (a new item still gets its
+  number from the counters). "Other" is the option key `_other` (`Conditions.OtherKey`; no slug or edit key can be it).
+- **Answers.** `Conditions` reads `IReadOnlyDictionary<string, Answer>` (question key to `Answer`, made with `Answer.From(ballot)`
+  / `FromText`); a missing key is unanswered. "Answered" is the "required" meaning per type (ranked: something ranked, bans
+  alone are none; points above 0; dates a yes or maybe; text not blank).
+- **Evaluator.** A test on a question that is not (yet) shown, or that the definition lacks, is false with or without "is not".
+  Test fields that do not fit the source's type are ignored (the validator refuses them). Page stepping skips a page whose
+  questions are all hidden, though its own rule holds. `DropHidden` also drops keys the definition does not have.
+- **Validator.** Fields: `{item}.showIf.cases[c].tests[t].question|options|min|max`, `.cases` (too many), `.cases[c]` (empty),
+  `.cases[c].tests` (too many); a removed question or option is `{item}.showIf` "Change the rule or remove it."; page 1 is
+  `pages[0].showIf`. A group's rule counts from its first question. The limits are `PollLimits.ShowCasesMax` (3) and
+  `ShowTestsMax` (5), not yet admin settings. A test with options and a range is refused.
+- **Line.** `Conditions.Describe`: "Only if A is Yes and B is X or Y, or C is at least 2"; a ranked test reads like a choice
+  test ("first choice" is not spelled out); an equal range reads "Guests is 3".

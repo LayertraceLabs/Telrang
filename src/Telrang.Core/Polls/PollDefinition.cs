@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Telrang.Core.Polls;
 
 /// <summary>One votable option. <see cref="Key"/> is a stable lowercase ASCII slug.</summary>
@@ -10,10 +12,20 @@ public sealed record PollOption(string Key, string Label, string DescriptionMark
 }
 
 /// <summary>A page of a poll (DESIGN.md §34.2): <see cref="Key"/> is stable (<c>p1</c>, …); the description is Markdown.</summary>
-public sealed record PollPage(string Key, string Title, string DescriptionMarkdown);
+public sealed record PollPage(string Key, string Title, string DescriptionMarkdown)
+{
+    /// <summary>"Only if" rule (DESIGN.md §35.3); null = always shown, and then absent from the stored JSON.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShowIf? ShowIf { get; init; }
+}
 
 /// <summary>A titled box of questions on one page (DESIGN.md §34.2): <see cref="Key"/> is stable (<c>g1</c>, …).</summary>
-public sealed record PollGroup(string Key, string Title, string DescriptionMarkdown);
+public sealed record PollGroup(string Key, string Title, string DescriptionMarkdown)
+{
+    /// <summary>"Only if" rule (DESIGN.md §35.3); null = always shown.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShowIf? ShowIf { get; init; }
+}
 
 /// <summary>
 /// One question of a poll (DESIGN.md §20.1, §34.3): its type, the type's settings and its options. <see cref="Key"/> is stable
@@ -72,6 +84,10 @@ public sealed record PollQuestion(string Key, PollType Type, IReadOnlyList<PollO
 
     /// <summary>The key of the <see cref="PollGroup"/> the question is in, or null.</summary>
     public string? Group { get; init; }
+
+    /// <summary>"Only if" rule (DESIGN.md §35.3); null = always shown.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShowIf? ShowIf { get; init; }
 
     // ---- Choice (DESIGN.md §34.3; one type for multiple choice and checkboxes) ----
 
