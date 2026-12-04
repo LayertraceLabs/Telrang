@@ -351,9 +351,22 @@ public sealed class PollService(
                 cleared++;
             }
             poll.FinalJson = FinalDates.Serialize(keptPicks);
-            poll.FinalSeq++;
         }
-        var logged = changes.Count + cleared;
+        // A picked option that the edit moved to another day or time is a changed final date: calendar files count up,
+        // the log says so and the "Final date" mail goes out again.
+        var moved = 0;
+        foreach (var q in stored.Questions)
+        {
+            if (!keptPicks.ContainsKey(q.Key) || FinalDates.Option(q, picks) is not { } was) continue;
+            if (updated.Questions.FirstOrDefault(x => string.Equals(x.Key, q.Key, StringComparison.Ordinal)) is not { } q2) continue;
+            if (FinalDates.Option(q2, keptPicks) is not { } isNow) continue;
+            if (was.Date == isNow.Date && was.Start == isNow.Start && was.End == isNow.End) continue;
+            db.PollChanges.Add(FinalEntry(poll.Id, updated, q2, OptionChangeKind.FinalChanged, isNow, was, now, changes.Count + cleared + moved));
+            moved++;
+        }
+        if (moved > 0) poll.FinalMailDueAt = now;
+        if (cleared + moved > 0) poll.FinalSeq++;
+        var logged = changes.Count + cleared + moved;
         if (logged > 0) await CapChangeLogAsync(db, poll.Id, logged, ct);
 
         // ClosesAt is frozen at creation: an edit never moves it (not even after the admin changed the max duration).

@@ -3318,7 +3318,11 @@ Two features set aside in 0.4. "Voters see who can when" from the old list alrea
   rule (R2-POLLS-3) the "Final date" mail still goes. Recipients are those of the close mail (subscribers who may act with a
   verified address and can see the results); the subscription exists only on polls whose results voters see, so a dates
   poll with results for the owner only mails nothing. Mail type `FinalDate`: bulk like results-ready (no cooldown, 20 a day
-  per recipient, after account mail).
+  per recipient, after account mail). The claim of a mailing names the picks it read, so a pick changed or cleared during
+  a pass is never mailed stale. A reopened poll sends no "Final date" mail; closing it again carries the pick in the
+  close mail.
+- **A moved option.** An edit that changes the day or time of the picked option keeps the pick (same key) and counts as
+  a changed final date: `FinalSeq` goes up, the change log says "changed to", the mail goes out again.
 - **CSV.** A simple dates poll's results CSV gains the column `Final` (`yes` on the picked row, else empty); the long table
   of a structured poll gets one row `<question>,<option>,Final,yes`.
 

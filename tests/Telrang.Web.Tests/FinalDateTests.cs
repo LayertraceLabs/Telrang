@@ -216,7 +216,7 @@ public class FinalDateTests
         Assert.Contains("\r\nDTSTART:20270306T180000Z\r\nDTEND:20270306T200000Z\r\n", ics); // 19:00–21:00 CET
         Assert.Contains("\r\nSUMMARY:Team dinner\r\n", ics);
         Assert.Contains($"\r\nDESCRIPTION:https://localhost/p/{id}\r\n", ics);
-        Assert.Equal(ics, await anonymous.GetStringAsync($"/p/{id}/final.ics")); // without q: the first pick
+        Assert.Equal(WithoutStamp(ics), WithoutStamp(await anonymous.GetStringAsync($"/p/{id}/final.ics"))); // without q: the first pick
 
         // A changed pick keeps the UID and counts up; a time without an end lasts one hour.
         Assert.Equal(FinalPickStatus.Ok, (await PickAsync(factory, owner, id, Six)).Status);
@@ -266,6 +266,65 @@ public class FinalDateTests
         Assert.Equal(OptionChangeKind.FinalCleared, last.Kind);
         Assert.Equal("Sun 2027-03-07 18:00", last.Label);
     }
+
+    [Fact]
+    public async Task An_edit_that_moves_the_picked_option_is_a_changed_final_date()
+    {
+        var (factory, clock, owner, id) = await SubscribedAsync();
+        await using var _ = factory;
+        var sweep = factory.Services.GetRequiredService<PollSweepService>();
+        Assert.True((await PickAsync(factory, owner, id, Evening)).Closed);
+        clock.Now += TimeSpan.FromMinutes(5);
+        await sweep.RunOnceAsync(); // the close mail carries the pick
+        Assert.Null((await PollAsync(factory, id)).FinalMailDueAt);
+
+        // Another option moved: the pick is untouched.
+        var model = await WithScope(factory, sp => sp.GetRequiredService<PollService>().GetForEditAsync(owner, id));
+        var draft = PollDraft.FromDefinition(model!.Definition);
+        draft.Questions[0].Options.Single(o => o.Key == Six).Start = new TimeOnly(17, 0);
+        Assert.True((await UpdatePollAsync(factory, owner, id, draft)).Succeeded);
+        var poll = await PollAsync(factory, id);
+        Assert.Equal(1, poll.FinalSeq);
+        Assert.Null(poll.FinalMailDueAt);
+
+        // The picked option moved a day: same key, a changed final date.
+        draft.Questions[0].Options.Single(o => o.Key == Evening).Date = new DateOnly(2027, 3, 9);
+        Assert.True((await UpdatePollAsync(factory, owner, id, draft)).Succeeded);
+        poll = await PollAsync(factory, id);
+        Assert.Equal($"{{\"q1\":\"{Evening}\"}}", poll.FinalJson);
+        Assert.Equal(2, poll.FinalSeq);
+        Assert.NotNull(poll.FinalMailDueAt);
+        var entry = (await ChangesAsync(factory, id)).Last(c => c.Kind == OptionChangeKind.FinalChanged);
+        Assert.Equal("Tue 2027-03-09 19:00–21:00", entry.Label);
+        Assert.Equal("Sat 2027-03-06 19:00–21:00", entry.OldLabel);
+
+        clock.Now += TimeSpan.FromHours(2);
+        Assert.Equal(1, await sweep.NotifyFinalAsync());
+        Assert.Contains("Final date: Tue 2027-03-09 19:00–21:00", Assert.Single(await MailAsync(factory, MailType.FinalDate)).TextBody);
+    }
+
+    [Fact]
+    public async Task A_reopened_poll_sends_no_final_date_mail_until_it_closes_again()
+    {
+        var (factory, clock, owner, id) = await SubscribedAsync();
+        await using var _ = factory;
+        var sweep = factory.Services.GetRequiredService<PollSweepService>();
+        Assert.True((await PickAsync(factory, owner, id, Evening)).Closed);
+        Assert.True(await WithScope(factory, sp => sp.GetRequiredService<PollService>().SetClosedAsync(owner, id, false)));
+        clock.Now += TimeSpan.FromMinutes(5);
+        await sweep.RunOnceAsync();
+        Assert.Empty(await MailAsync(factory, MailType.FinalDate));
+        Assert.Empty(await MailAsync(factory, MailType.ResultsReady));
+
+        Assert.True(await CloseAsync(factory, owner, id));
+        clock.Now += TimeSpan.FromMinutes(5);
+        await sweep.RunOnceAsync();
+        Assert.Contains("Final date: Sat 2027-03-06 19:00–21:00", Assert.Single(await MailAsync(factory, MailType.ResultsReady)).TextBody);
+        Assert.Empty(await MailAsync(factory, MailType.FinalDate));
+    }
+
+    private static string WithoutStamp(string ics) =>
+        string.Join("\r\n", ics.Split("\r\n").Where(line => !line.StartsWith("DTSTAMP:", StringComparison.Ordinal)));
 
     [Fact]
     public async Task The_results_csv_marks_the_final_row()

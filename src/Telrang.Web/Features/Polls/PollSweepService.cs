@@ -161,11 +161,13 @@ public sealed class PollSweepService(
             var finals = "";
             if (poll.FinalJson is not null)
             {
-                // The definition only when there is a pick to name; the picks this mail carries count as mailed.
-                var definition = PollJson.DeserializeDefinition(await db.Polls.Where(p => p.Id == pollId).Select(p => p.DefinitionJson).SingleAsync(ct));
-                finals = FinalDateView.MailLines(definition, FinalDateView.Of(definition, poll.FinalJson), encoded, linkBase);
+                // Read again: the pick may have changed since the candidates were listed. The picks this mail carries
+                // count as mailed, unless the pick changes once more before that is written (its own mail then follows).
+                var stored = await db.Polls.AsNoTracking().Where(p => p.Id == pollId).Select(p => new { p.DefinitionJson, p.FinalJson }).SingleAsync(ct);
+                var definition = PollJson.DeserializeDefinition(stored.DefinitionJson);
+                finals = FinalDateView.MailLines(definition, FinalDateView.Of(definition, stored.FinalJson), encoded, linkBase);
                 if (finals.Length > 0)
-                    await db.Polls.Where(p => p.Id == pollId).ExecuteUpdateAsync(u => u
+                    await db.Polls.Where(p => p.Id == pollId && p.FinalJson == stored.FinalJson).ExecuteUpdateAsync(u => u
                         .SetProperty(p => p.FinalMailDueAt, (DateTimeOffset?)null).SetProperty(p => p.FinalMailedAt, now), ct);
             }
             foreach (var r in await SubscribersAsync(db, pollId, ct))
@@ -205,8 +207,10 @@ public sealed class PollSweepService(
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         // The times are compared in memory, like the close instants (one rule for both providers).
         var candidates = (await db.Polls.AsNoTracking().Where(p => p.FinalMailDueAt != null)
-                .Select(p => new { p.Id, p.Title, p.FinalMailDueAt, p.FinalMailedAt }).ToListAsync(ct))
+                .Select(p => new { p.Id, p.Title, p.FinalMailDueAt, p.FinalMailedAt, p.ClosedAt, p.ClosesAt }).ToListAsync(ct))
             .Where(p => p.FinalMailedAt is not { } last || now - last >= FinalMailInterval)
+            // A reopened poll waits: when it closes again, the close mail carries the pick.
+            .Where(p => PollState.IsClosed(p.ClosedAt, p.ClosesAt, now))
             .ToList();
         var access = new PollAccessService(dbFactory, time, voterKeys);
         var queued = 0;
@@ -220,10 +224,11 @@ public sealed class PollSweepService(
             var encoded = PollId.Encode(pollId);
             var finals = FinalDateView.MailLines(definition, FinalDateView.Of(definition, stored.FinalJson), encoded, linkBase);
             // Claimed with a conditional update, so no pick is mailed twice; nothing left to name = nothing mailed.
+            // The picks are part of the condition: one changed or cleared since the read above waits for the next pass.
             var claimed = finals.Length == 0
-                ? await db.Polls.Where(p => p.Id == pollId && p.FinalMailDueAt == due)
+                ? await db.Polls.Where(p => p.Id == pollId && p.FinalMailDueAt == due && p.FinalJson == stored.FinalJson)
                     .ExecuteUpdateAsync(u => u.SetProperty(p => p.FinalMailDueAt, (DateTimeOffset?)null), ct)
-                : await db.Polls.Where(p => p.Id == pollId && p.FinalMailDueAt == due)
+                : await db.Polls.Where(p => p.Id == pollId && p.FinalMailDueAt == due && p.FinalJson == stored.FinalJson)
                     .ExecuteUpdateAsync(u => u.SetProperty(p => p.FinalMailDueAt, (DateTimeOffset?)null).SetProperty(p => p.FinalMailedAt, now), ct);
             if (claimed != 1 || finals.Length == 0) continue;
             foreach (var r in await SubscribersAsync(db, pollId, ct))

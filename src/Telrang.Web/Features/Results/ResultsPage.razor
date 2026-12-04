@@ -349,8 +349,11 @@ else if (access is { } a)
                 Nav.NavigateTo(FormAction); // post/redirect/get
                 return;
             case FinalPickStatus.WouldClose:
-                var q = access.Definition.Questions.First(x => x.Key == question);
-                confirmPick = new FinalPick(q, q.Options.First(o => o.Key == option));
+                // The page's definition may be older than the one the service checked (an edit in between).
+                if (access.Definition.Questions.FirstOrDefault(x => x.Key == question) is { } q
+                    && q.Options.FirstOrDefault(o => o.Key == option) is { } o)
+                    confirmPick = new FinalPick(q, o);
+                else actionError = PollService.FinalOptionMessage;
                 return;
             case FinalPickStatus.NotFound:
                 Nav.NotFound();
