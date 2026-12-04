@@ -86,14 +86,32 @@ public sealed class LiveResultsStreamTests
             return !events.Reader.TryPeek(out _);
         }
 
-        /// <summary>Moves the clock in steps until an event (or the end) arrives.</summary>
+        /// <summary>After a step that fired a timer: the clock's <see cref="ManualTime.Armed"/> count then; else null.</summary>
+        private long? armedAtFire;
+        private DateTime firedAt;
+
+        /// <summary>
+        /// Moves the clock in steps until an event (or the end) arrives. After a step that woke something up it moves again
+        /// only once a timer was armed since, that is once the stream waits again: a stream still busy with its wake-up (its
+        /// database re-check is slow on a loaded machine) would otherwise see the clock run ahead and skip pings or reach its
+        /// lifetime early.
+        /// </summary>
         public async Task<SseEvent?> NextAdvancingAsync(ManualTime clock, TimeSpan step, int maxSteps = 200)
         {
-            for (var i = 0; i < maxSteps; i++)
+            var deadline = DateTime.UtcNow + Patience * 4;
+            for (var steps = 0; steps < maxSteps && DateTime.UtcNow < deadline;)
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
                 try { return await events.Reader.ReadAsync(cts.Token); }
-                catch (OperationCanceledException) { clock.Advance(step); }
+                catch (OperationCanceledException)
+                {
+                    // Woken, not yet waiting again; a timer of something else that never re-arms holds it up for 2 s at most.
+                    if (armedAtFire is { } then && clock.Armed == then && DateTime.UtcNow - firedAt < TimeSpan.FromSeconds(2)) continue;
+                    var armed = clock.Armed;
+                    armedAtFire = clock.Advance(step) > 0 ? armed : null;
+                    firedAt = DateTime.UtcNow;
+                    steps++;
+                }
             }
             throw new TimeoutException("No event while advancing the clock.");
         }
@@ -113,13 +131,18 @@ public sealed class LiveResultsStreamTests
         private readonly Lock gate = new();
         private readonly List<Timer> timers = [];
         private DateTimeOffset now = start;
+        private long armed;
+
+        /// <summary>How many times a timer was set to a due time: grows when something (a stream) starts to wait.</summary>
+        public long Armed => Interlocked.Read(ref armed);
 
         public override DateTimeOffset GetUtcNow()
         {
             lock (gate) return now;
         }
 
-        public void Advance(TimeSpan by)
+        /// <summary>Moves the clock and fires the timers now due; returns how many fired.</summary>
+        public int Advance(TimeSpan by)
         {
             List<Timer> due;
             lock (gate)
@@ -128,6 +151,7 @@ public sealed class LiveResultsStreamTests
                 due = timers.Where(t => t.Due is { } d && d <= now).ToList();
             }
             foreach (var t in due) t.Fire();
+            return due.Count;
         }
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
@@ -151,6 +175,7 @@ public sealed class LiveResultsStreamTests
                     this.period = period;
                     Due = dueTime == Timeout.InfiniteTimeSpan ? null : owner.now + dueTime;
                 }
+                if (dueTime != Timeout.InfiniteTimeSpan) Interlocked.Increment(ref owner.armed);
                 if (dueTime == TimeSpan.Zero) Fire();
                 return true;
             }
