@@ -97,3 +97,46 @@ export function init(root) {
   for (const cell of cells(activePanel())) show(cell, answer(cell.dataset.key));
   refreshTally();
 }
+
+// DESIGN.md §35.2: a timed slot's second line in the browser's zone. The server renders the slots in the poll's zone and
+// a hidden placeholder per slot ([data-utc]: the start in UTC, [data-utc-end], the poll-zone day and wall time); a slot that
+// reads differently in the browser's zone gets "20:00 your time" (with the weekday when the day differs), and the views
+// one line naming both zones. Runs when the module loads (vote page through vote.js, results page directly) and again
+// after the owner's live results replace the page's content (results-live.js).
+const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export function localTimes(scope = document) {
+  let zone;
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return; }
+  if (!zone) return;
+  for (const line of scope.querySelectorAll('[data-dates-zones]')) {
+    const views = line.closest('[data-dates-views]');
+    const poll = line.dataset.pollZone;
+    if (!views || !poll || poll === zone) continue;
+    let parts;
+    try {
+      parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    } catch { continue; }
+    const local = iso => {
+      const p = Object.fromEntries(parts.formatToParts(new Date(iso)).map(x => [x.type, x.value]));
+      return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+    };
+    let shown = 0;
+    for (const slot of views.querySelectorAll('[data-utc]')) {
+      const start = local(slot.dataset.utc);
+      if (start.day === slot.dataset.day && start.time === slot.dataset.wall) continue;
+      const day = start.day === slot.dataset.day ? '' : weekday[new Date(`${start.day}T12:00:00Z`).getUTCDay()] + ' ';
+      const end = slot.dataset.utcEnd ? '–' + local(slot.dataset.utcEnd).time : '';
+      slot.textContent = `${day}${start.time}${end} your time`;
+      slot.hidden = false;
+      shown++;
+    }
+    if (shown > 0) {
+      line.textContent = `Poll time: ${poll} · your time: ${zone}`;
+      line.hidden = false;
+    }
+  }
+}
+
+localTimes();
+document.addEventListener('telrang:results-replaced', e => localTimes(e.target instanceof Element ? e.target : document));

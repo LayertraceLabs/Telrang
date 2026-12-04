@@ -70,7 +70,7 @@ else if (access is { } a)
     <FinalLine Definition="d" Picks="finals" EncodedId="@a.EncodedId" />
     <ChangeLog Log="changes" ZoneId="@zone" ShowCounts="a.CanSeeResults" />
 
-    <CascadingValue Value="finalView" IsFixed="true">
+    <CascadingValue Value="finalView" IsFixed="true"><CascadingValue Value="dateZones" IsFixed="true">
     @if (a.CanVote || isPost)
     {
         @if (captchaKey is not null && !showSummary)
@@ -329,7 +329,7 @@ else if (access is { } a)
             <p class="mt-3"><a class="btn btn-outline-primary" href="p/@a.EncodedId/results" data-enhance-nav="false">See results</a></p>
         }
     }
-    </CascadingValue>
+    </CascadingValue></CascadingValue>
     <ReportLink Access="a" />
 }
 
@@ -370,6 +370,8 @@ else if (access is { } a)
     private ChangeLogPage changes = ChangeLogPage.Empty;
     private IReadOnlyList<FinalPick> finals = [];
     private FinalDateView finalView = FinalDateView.None;
+    /// <summary>The zones the dates views show times in (DESIGN.md §35.2).</summary>
+    private DatesZones? dateZones;
 
     // What the vote area shows.
     private bool showSummary, justSaved;
@@ -492,6 +494,7 @@ else if (access is { } a)
 
         var viewerZone = userId is null ? null : (await Users.GetUserAsync(Http.User))?.TimeZone;
         zone = PollTime.ViewerZone(viewerZone, access.Definition.TimeZone);
+        dateZones = DatesZones.For(access.Definition.TimeZone, viewerZone);
         changes = await Polls.ListChangesAsync(access, Http.RequestAborted);
         finals = FinalDateView.Of(access.Definition, access.Poll.FinalJson); // DESIGN.md §35.1
         finalView = new FinalDateView(FinalDates.Valid(access.Definition, FinalDates.Parse(access.Poll.FinalJson)), canPick: false);
