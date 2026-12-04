@@ -13,7 +13,7 @@
                 <legend class="h5 text-break">@g.Title</legend>
                 @if (rule is not null)
                 {
-                    <div class="small text-secondary mb-2 show-if-line" data-show-line>@rule.Line</div>
+                    <div class="small text-secondary mb-2 show-if-line" data-show-line="@(rule.Json is null ? "fixed" : "live")">@rule.Line</div>
                 }
                 @if (!string.IsNullOrWhiteSpace(g.DescriptionMarkdown))
                 {

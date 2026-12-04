@@ -72,7 +72,7 @@
             <VoteBlocks Definition="d" Page="current" ValuesOf="ValuesOf" Rules="pageRules" TextMax="Limits.TextAnswerMax" />
             @if (pageRules.Live)
             {
-                <PreviewRules />
+                <PreviewRules Stamp="@(++renders)" />
             }
         }
     </div>
@@ -96,6 +96,9 @@
 
     /// <summary>A rule on the page shown is live (the card is the root js/show-if.js works in, through PreviewRules).</summary>
     private bool liveRules;
+
+    /// <summary>Renders of the preview, for <see cref="PreviewRules.Stamp"/>.</summary>
+    private int renders;
 
     private static RenderFragment Markdown(string text, int max) => builder =>
     {

@@ -6,6 +6,12 @@
 <span hidden @ref="marker"></span>
 
 @code {
+    /// <summary>
+    /// Changes on every render of the preview, so this re-renders (and judges again) with it: a component without a changed
+    /// parameter is not rendered again when its parent is, as when the preview moves between two pages with live rules.
+    /// </summary>
+    [Parameter] public int Stamp { get; set; }
+
     private ElementReference marker;
     private IJSObjectReference? module;
     private bool failed;

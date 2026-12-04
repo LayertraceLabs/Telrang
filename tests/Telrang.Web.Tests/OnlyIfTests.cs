@@ -305,7 +305,7 @@ public partial class OnlyIfTests
         Assert.Contains("data-show-if=\"[[{\"q\":\"q1\",\"o\":[\"no\"]}]]\"", fieldset);
         Assert.DoesNotContain(" hidden", fieldset);
         Assert.DoesNotContain("disabled", fieldset);
-        Assert.Contains("data-show-line>Only if Coming? is No</div>", page1);
+        Assert.Contains("data-show-line=\"live\">Only if Coming? is No</div>", page1);
         Assert.Contains("name=\"q2.text\"", page1);
         // The rule is data in an encoded attribute, never a script.
         Assert.Contains("data-show-if=\"[[{&quot;q&quot;:&quot;q1&quot;", raw);
@@ -466,5 +466,95 @@ public partial class OnlyIfTests
         Assert.True(Conditions.SameRule(original.Pages[1].ShowIf, stored.Pages[1].ShowIf));
         Assert.True(Conditions.SameRule(original.Questions[1].ShowIf, stored.Questions[1].ShowIf));
         Assert.True(Conditions.SameRule(original.Questions[4].ShowIf, stored.Questions[4].ShowIf));
+    }
+
+    // ---- review fixes ----------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Submit_on_the_last_page_so_far_moves_on_when_its_answer_makes_a_later_page_apply()
+    {
+        await using var factory = new AppFactory();
+        var owner = await CreateUserAsync(factory, "o@example.com");
+        var draft = Party().With(d =>
+        {
+            d.Pages.RemoveAt(2);
+            d.Questions.RemoveAt(5);
+        });
+        var id = await CreatePollAsync(factory, owner, draft);
+        var browser = factory.CreateBrowser();
+
+        // Nothing answered: Diet does not apply, so page 1 is the last one and offers Submit.
+        var page1 = await PageAsync(browser, $"/p/{id}");
+        Assert.Equal(["1 · Attending"], Steps(page1));
+        Assert.Contains("Submit ballot", page1);
+        // Yes makes Diet apply: Submit shows it instead of saving.
+        var diet = await OkAsync(await PostAsync(browser, id, page1, VotePage.NavSubmit, ("q1.c", "yes")));
+        Assert.True(OnPage(diet, 2, "Diet"));
+        Assert.Empty(await BallotsAsync(factory, id));
+        ExpectSaved(await PostAsync(browser, id, diet, VotePage.NavSubmit, ("q4.c", "fish")), id);
+
+        // No: Submit on page 1 saves at once.
+        var other = factory.CreateBrowser();
+        var start = await PageAsync(other, $"/p/{id}");
+        ExpectSaved(await PostAsync(other, id, start, VotePage.NavSubmit, ("q1.c", "no"), ("q2.text", "Away")), id);
+        Assert.Equal(2, (await BallotsAsync(factory, id)).Count);
+    }
+
+    [Fact]
+    public async Task A_long_rule_line_is_clipped_whole_with_an_ellipsis_in_the_change_log()
+    {
+        await using var factory = new AppFactory();
+        var owner = await CreateUserAsync(factory, "o@example.com");
+        // "Only if Pick is " + 80 + " or " + 80 + " or " = 184 characters: the emoji (a surrogate pair) sits at 199 and 200.
+        var third = new string('x', 15) + "\U0001F600zz";
+        var draft = new PollDraft
+        {
+            Title = "Long",
+            Questions =
+            [
+                new QuestionDraft { Key = "~q1", Prompt = "Pick", Type = PollType.Choice, Options = Opts(("~a", new string('a', 80)), ("~b", new string('b', 80)), ("~c", third)) },
+                new QuestionDraft { Key = "~q2", Prompt = "Why", Type = PollType.Text },
+            ],
+        };
+        var id = await CreatePollAsync(factory, owner, draft);
+        var d = PollDraft.FromDefinition((await WithScope(factory, sp => sp.GetRequiredService<PollService>().GetForEditAsync(owner, id)))!.Definition);
+        await StructuredResultsTests.SubmitAsync(factory, id, new VisitorContext(null, "voter-key-ann-00000000000000000000", null),
+            StructuredResultsTests.Answers(("q1", new QuestionAnswer { Choice = new ChoiceBallot([d.Questions[0].Options[0].Key!]) })), null);
+
+        d.Questions[1].ShowIf = If("q1", [.. d.Questions[0].Options.Select(o => o.Key!)]);
+        var saved = await UpdatePollAsync(factory, owner, id, d);
+        Assert.True(saved.Succeeded, string.Join(", ", saved.Errors));
+
+        var entry = Assert.Single(await WithScope(factory, sp =>
+        {
+            Assert.True(Telrang.Core.Ids.PollId.TryDecode(id, out var pollId));
+            return Task.FromResult(sp.GetRequiredService<ApplicationDbContext>().PollChanges.Where(c => c.PollId == pollId).ToList());
+        }));
+        Assert.Equal(OptionChangeKind.RuleSet, entry.Kind);
+        Assert.True(entry.Label.Length <= PollChange.MaxLabelLength);
+        Assert.EndsWith("x…", entry.Label); // cut before the emoji, never inside it
+        Assert.StartsWith("Only if Pick is aaaa", entry.Label);
+    }
+
+    [Fact]
+    public void Clip_keeps_text_elements_whole_and_marks_the_cut()
+    {
+        Assert.Equal("short", PollText.Clip("short", 10));
+        Assert.Equal("abcdefghi…", PollText.Clip("abcdefghijklmnop", 10));
+        // A surrogate pair across the cut is dropped whole; so is a letter with a combining mark.
+        Assert.Equal("abcdefgh…", PollText.Clip("abcdefgh\U0001F600xyz", 10));
+        Assert.Equal("abcdefgh…", PollText.Clip("abcdefghe\u0301xyz", 10));
+        Assert.Equal("abc…", PollText.Clip("abc      defghijk", 10)); // no space before the ellipsis
+        foreach (var n in Enumerable.Range(2, 30))
+        {
+            var clipped = PollText.Clip(string.Concat(Enumerable.Repeat("a\U0001F600", 20)), n);
+            Assert.True(clipped.Length <= n);
+            Assert.EndsWith("…", clipped);
+            for (var k = 0; k < clipped.Length; k++)
+            {
+                if (char.IsHighSurrogate(clipped[k])) Assert.True(k + 1 < clipped.Length && char.IsLowSurrogate(clipped[++k]));
+                else Assert.False(char.IsLowSurrogate(clipped[k]));
+            }
+        }
     }
 }

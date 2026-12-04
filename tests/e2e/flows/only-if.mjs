@@ -3,6 +3,7 @@
 // and disappears as the voter answers (js/show-if.js) while the conditional page is skipped or shown by the server. The
 // browser and the server must agree: what the browser shows, the server asks for (a shown required question blocks
 // Next); what it hides, the server neither asks for nor stores.
+import fs from 'node:fs';
 import { formAge } from './setup.mjs';
 import { addFromSimple } from './structured-editor.mjs';
 
@@ -77,7 +78,7 @@ export async function run({ app, browser, state, check, tolerate, defer }) {
   await type(page, 'Choice');
   await page.fill(field('questions[0].prompt'), 'Coming?');
   await page.click(field('questions[0].required'));
-  await options(page, ['Yes', 'No']);
+  await options(page, ['Yes', 'No', 'Maybe']);
   await page.waitFor(`[...document.querySelectorAll('.outline-label')].some(l => l.textContent.trim() === 'Coming?')`, 'the question renamed');
 
   await page.clickText('Add question', '.editor-outline .editor-addbar button');
@@ -95,6 +96,21 @@ export async function run({ app, browser, state, check, tolerate, defer }) {
   await page.clickText('is', '.editor-only-if .only-if-not-btn');
   await page.waitFor(`[...document.querySelectorAll('.editor-outline .outline-rule')].some(r => r.textContent.trim() === 'Only if Coming? is No')`, 'is again');
 
+  // A ticked option that is removed stays as a chip of its own until it is unticked.
+  await tick(page, 'Coming?', 'Maybe');
+  await page.waitFor(`[...document.querySelectorAll('.editor-outline .outline-rule')].some(r => r.textContent.trim() === 'Only if Coming? is No or Maybe')`, 'No or Maybe');
+  await outline(page, 'Coming?');
+  await page.click('[aria-label="Remove option 3"]');
+  await page.waitFor(`document.querySelectorAll('.editor-option-main input').length === 2`, 'Maybe removed');
+  await outline(page, 'Why not?');
+  await page.waitFor(`[...document.querySelectorAll('.editor-only-if .only-if-chip-dead')].some(c => c.textContent.trim() === 'Removed option')`, 'the removed option as a chip');
+  check('a removed option: its tick shows with the rule\'s error', await page.eval(`(document.querySelector('.editor-only-if .invalid-feedback')?.textContent.trim() ?? '').length > 0`),
+    await page.eval(`document.querySelector('.editor-only-if')?.innerText ?? ''`));
+  await page.clickText('Removed option', '.editor-only-if .only-if-chip-dead');
+  await page.waitFor(`!document.querySelector('.editor-only-if .only-if-chip-dead')`, 'the dead tick gone');
+  await page.waitFor(`[...document.querySelectorAll('.editor-outline .outline-rule')].some(r => r.textContent.trim() === 'Only if Coming? is No')`, 'back to No');
+  check('a removed option: unticked on its own, the row stays', await page.eval(`[...document.querySelectorAll('.editor-only-if .only-if-chip')].some(c => c.textContent.trim() === 'No' && c.getAttribute('aria-pressed') === 'true')`));
+
   for (const [label, value] of [['1 · Page 1', 'Attending'], ['2 · Page 2', 'Diet']]) {
     await outline(page, label);
     await page.fill(field(`pages[${label[0] - 1}].title`), value);
@@ -103,11 +119,19 @@ export async function run({ app, browser, state, check, tolerate, defer }) {
   await addRule(page, 'Coming?', 'Yes', 'Only if Coming? is Yes', '2 · Diet');
   check('a page: its rule looks at earlier pages only', await page.eval(`![...document.querySelectorAll('.editor-only-if .only-if-question')].some(b => b.textContent.trim() === 'Food')`));
 
-  await page.clickText('Add page', '.editor-outline .editor-addbar button');
-  await waitPlace(page, 'Page 3 · Question 4 of 4');
+  // A same-page rule on page 2 too (the preview moves between two live pages).
+  await page.clickText('Add question', '.editor-outline .editor-addbar button');
+  await waitPlace(page, 'Page 2 · Question 4 of 4');
   await type(page, 'Text');
   await page.waitFor(`!!document.querySelector('${field('questions[3].multiline')}')`, 'the text settings');
-  await page.fill(field('questions[3].prompt'), 'Anything else');
+  await page.fill(field('questions[3].prompt'), 'Allergy');
+  await addRule(page, 'Food', 'Vegan', 'Only if Food is Vegan', 'Allergy');
+
+  await page.clickText('Add page', '.editor-outline .editor-addbar button');
+  await waitPlace(page, 'Page 3 · Question 5 of 5');
+  await type(page, 'Text');
+  await page.waitFor(`!!document.querySelector('${field('questions[4].multiline')}')`, 'the text settings');
+  await page.fill(field('questions[4].prompt'), 'Anything else');
   await outline(page, '3 · Page 3');
   await page.fill(field('pages[2].title'), 'Last');
   await page.waitFor(`[...document.querySelectorAll('.outline-label')].some(l => l.textContent.trim() === '3 · Last')`, 'page Last');
@@ -115,13 +139,20 @@ export async function run({ app, browser, state, check, tolerate, defer }) {
   // ---- the preview: the same-page rule is live ----
   await page.click('[role=tab][id$="-tab-Preview"]');
   await page.waitFor(`!!document.querySelector('.editor-preview-card [data-show-root], .editor-preview-card[data-show-root]')`, 'the preview with a rule');
-  const previewFollowUp = `[...document.querySelectorAll('.editor-preview-card fieldset[data-q]')].find(f => f.querySelector('legend')?.textContent.includes('Why not?'))`;
-  await page.waitFor(`${previewFollowUp}?.hidden === true`, 'preview: Why not? hidden before an answer');
+  const previewItem = prompt => `[...document.querySelectorAll('.editor-preview-card fieldset[data-q]')].find(f => f.querySelector('legend')?.textContent.includes(${JSON.stringify(prompt)}))`;
+  await page.waitFor(`${previewItem('Why not?')}?.hidden === true`, 'preview: Why not? hidden before an answer');
   await page.clickText('No', '.editor-preview-card label');
-  await page.waitFor(`${previewFollowUp}?.hidden === false`, 'preview: Why not? shown after No');
+  await page.waitFor(`${previewItem('Why not?')}?.hidden === false`, 'preview: Why not? shown after No');
   check('preview: the follow-up follows the answer', true);
+  // Page 2 has a live rule as well: it is judged as soon as the page shows, without an answer first.
   await page.clickText('2 · Diet', '.preview-pages button');
   await page.waitFor(`document.querySelector('.editor-preview-card')?.textContent.includes('Only if Coming? is Yes')`, 'preview: the page rule line');
+  await page.waitFor(`${previewItem('Allergy')}?.hidden === true`, 'preview page 2: Allergy judged on arrival');
+  await page.clickText('Vegan', '.editor-preview-card label');
+  await page.waitFor(`${previewItem('Allergy')}?.hidden === false`, 'preview page 2: Allergy after Vegan');
+  check('preview: a second live page is judged', true);
+  await page.clickText('1 · Attending', '.preview-pages button');
+  await page.waitFor(`${previewItem('Why not?')}?.hidden === true`, 'preview: back on page 1, judged again');
 
   // ---- create ----
   await page.click('[role=tab][id$="-tab-Questions"]');
@@ -179,6 +210,59 @@ export async function run({ app, browser, state, check, tolerate, defer }) {
   await page.goto(`/p/${id}/results`);
   await page.waitFor(`document.readyState === 'complete' && !!document.querySelector('.results-question')`, 'the results');
   check('results: the rule lines', await page.eval(`(() => { const t = document.body.innerText; return t.includes('Only if Coming? is No') && t.includes('Only if Coming? is Yes'); })()`));
+
+  // ---- parity: js/show-if.js against the table ShowIfParityTests runs through Core ----
+  const table = JSON.parse(fs.readFileSync(new URL('../../show-if-cases.json', import.meta.url), 'utf8'));
+  const judged = await page.eval(`(async () => {
+    const m = await import('/js/show-if.js');
+    const out = [];
+    for (const c of ${JSON.stringify(table.cases)}) {
+      const root = document.createElement('form');
+      root.hidden = true;
+      root.dataset.showRoot = '';
+      root.dataset.showFacts = '{}';
+      const groups = new Map();
+      for (const q of c.questions) {
+        const f = document.createElement('fieldset');
+        f.dataset.q = q.key;
+        f.dataset.qType = q.type;
+        f.dataset.qPrefix = q.key + '.';
+        if (q.showIf) f.dataset.showIf = JSON.stringify(q.showIf);
+        for (const [name, value] of c.fields) {
+          if (!name.startsWith(q.key + '.')) continue;
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = name;
+          input.value = value;
+          f.append(input);
+        }
+        let parent = root;
+        if (q.group) {
+          if (!groups.has(q.group)) {
+            const g = document.createElement('fieldset');
+            g.dataset.group = q.group;
+            const rule = (c.groups ?? []).find(x => x.key === q.group)?.showIf;
+            if (rule) g.dataset.showIf = JSON.stringify(rule);
+            root.append(g);
+            groups.set(q.group, g);
+          }
+          parent = groups.get(q.group);
+        }
+        parent.append(f);
+      }
+      document.body.append(root);
+      m.refresh(root);
+      const visible = [...root.querySelectorAll('fieldset[data-q]')]
+        .filter(f => !f.hidden && !f.parentElement.closest('fieldset[data-group]')?.hidden).map(f => f.dataset.q);
+      out.push(JSON.stringify([c.name, visible]));
+      root.remove();
+    }
+    return out;
+  })()`);
+  const wrong = judged.map(j => JSON.parse(j)).filter(([name, visible]) =>
+    JSON.stringify(visible) !== JSON.stringify(table.cases.find(c => c.name === name).visible));
+  check(`parity: js/show-if.js judges all ${table.cases.length} cases of the shared table as Core does`,
+    judged.length === table.cases.length && wrong.length === 0, JSON.stringify(wrong));
 
   // ---- without JS: the follow-up shows with its rule line; the server judges it as the browser did ----
   // As in the vote-pages flow: every app script fails to load from here on (Firefox has no per-context scripting switch).
