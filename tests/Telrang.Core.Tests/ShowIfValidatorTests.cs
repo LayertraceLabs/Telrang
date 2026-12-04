@@ -337,4 +337,29 @@ public class ShowIfValidatorTests
         Assert.Equal(("q1", true), (t.Question, t.Not));
         Assert.Equal(["yes"], t.Options);
     }
+
+    // ---- form input with nulls (a restored browser draft) ----
+
+    [Fact]
+    public void Nulls_in_a_rule_are_errors_never_exceptions()
+    {
+        // JSON can carry null where the model has non-null lists and strings.
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var first = JsonSerializer.Deserialize<ShowIfDraft>("""{"cases":[{"tests":[{"question":null,"options":null}]},null,{"tests":null}]}""", web)!;
+        var second = JsonSerializer.Deserialize<ShowIfDraft>("""{"cases":[{"tests":[null,{"question":"x","options":[null]}]}]}""", web)!;
+        var d = Draft(Choice("Attending", "x"), Choice("Diet", rule: first), Choice("Notes", rule: second));
+
+        var errors = Fail(d);
+        Assert.True(errors.Count >= 5, string.Join("; ", errors.Select(e => $"{e.Field}: {e.Message}")));
+        Has(errors, "questions[1].showIf.cases[0].tests[0].question");
+        Has(errors, "questions[1].showIf.cases[1]");
+        Has(errors, "questions[1].showIf.cases[2]");
+        Has(errors, "questions[2].showIf.cases[0].tests[0].question");
+        Has(errors, "questions[2].showIf.cases[0].tests[1].options");
+
+        // The line names what it can and skips the rest.
+        Assert.Equal("Only if a removed question is answered", Conditions.Describe(first, d));
+        Assert.Equal("Only if Attending is answered", Conditions.Describe(second, d));
+        Assert.Equal("", Conditions.Describe(new ShowIfDraft { Cases = null! }, d));
+    }
 }

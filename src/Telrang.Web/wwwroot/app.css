@@ -1770,6 +1770,7 @@ button.dates-cell:hover:not(:disabled) { border-color: var(--av-primary); }
 .only-if-chip:hover:not(:disabled) { background-color: var(--bs-tertiary-bg); }
 .only-if-chip[aria-pressed="true"] { border-color: var(--av-primary); background-color: var(--av-active-bg); color: var(--av-primary-text); font-weight: 600; }
 .only-if-chip:disabled { opacity: 0.6; }
+.only-if-chip-dead[aria-pressed="true"] { border-color: var(--av-danger-fg); background: none; color: var(--av-danger-fg); font-weight: 400; }
 .only-if-question:focus-visible, .only-if-not-btn:focus-visible, .only-if-chip:focus-visible { outline: 2px solid var(--av-focus-outline); outline-offset: 1px; }
 .only-if-range { display: flex; align-items: center; gap: 0.375rem; margin: 0.25rem 0 0 1.25rem; }
 .only-if-range .form-control { width: 7rem; }

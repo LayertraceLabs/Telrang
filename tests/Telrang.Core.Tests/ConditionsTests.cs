@@ -401,4 +401,18 @@ public class ConditionsTests
         Assert.False(Conditions.SameRule(R("a"), null));
         Assert.False(Conditions.SameRule(If(T("q1", "a")), new ShowIf([new ShowCase([T("q1", "a")]), new ShowCase([T("q1", "b")])])));
     }
+
+    [Fact]
+    public void A_rule_with_nulls_from_form_input_is_judged_without_throwing()
+    {
+        var bad = new ShowIf([new ShowCase([new ShowTest(null!) { Options = null! }]), null!, new ShowCase(null!)]);
+        var d = Def(Choice("q1"), Choice("q2", bad), Choice("q3", new ShowIf(null!)));
+        var v = Conditions.Visible(d, A(("q1", Picked("a"))));
+        Assert.DoesNotContain("q2", v.Questions); // a test without a question is false
+        Assert.Contains("q3", v.Questions); // no case list: no rule
+        var withNullOptions = Def(Choice("q1"), Choice("q2", If(new ShowTest("q1") { Options = null! })));
+        Assert.True(Shown(withNullOptions, A(("q1", Picked("a"))), "q2")); // no options: answered
+        Assert.True(Conditions.SameRule(If(new ShowTest("q1") { Options = null! }), If(T("q1"))));
+        Assert.Equal("Only if a removed question is answered", Conditions.Describe(bad, d));
+    }
 }

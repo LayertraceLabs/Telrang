@@ -302,15 +302,16 @@ public sealed partial class PollEditor : IAsyncDisposable
 
     /// <summary>
     /// An "Only if" rule of a restored draft (DESIGN.md §35.3) within what the form can make, with the margin texts get: cases,
-    /// tests per case and ticked options at most twice their limits, keys short.
+    /// tests per case and ticked options at most twice their limits, keys short; no nulls (no case, test, question or option
+    /// missing), which the form never makes.
     /// </summary>
     private static bool RuleFits(ShowIfDraft? rule, PollLimits limits)
     {
         if (rule is null) return true;
         if (rule.Cases is null || rule.Cases.Count > 2 * limits.ShowCasesMax) return false;
         return rule.Cases.All(c => c?.Tests is not null && c.Tests.Count <= 2 * limits.ShowTestsMax
-            && c.Tests.All(t => t is not null && (t.Question?.Length ?? 0) <= ShortTextMax && t.Options is not null
-                                && t.Options.Count <= limits.OptionsMax + 1 && t.Options.All(o => (o?.Length ?? 0) <= ShortTextMax)));
+            && c.Tests.All(t => t is not null && !string.IsNullOrEmpty(t.Question) && t.Question.Length <= ShortTextMax && t.Options is not null
+                                && t.Options.Count <= limits.OptionsMax + 1 && t.Options.All(o => !string.IsNullOrEmpty(o) && o.Length <= ShortTextMax)));
     }
 
     /// <summary>Call after a successful save: the current form becomes the baseline and the browser draft is dropped.</summary>
