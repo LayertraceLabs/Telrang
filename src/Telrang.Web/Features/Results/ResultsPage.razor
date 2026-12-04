@@ -26,7 +26,7 @@ else if (access is { } a)
     <PollHead Access="a" />
     @* DESIGN.md §21.2: on the owner's view js/results-live.js swaps this element's children for the same element of a
        fresh fetch of this page whenever the stream says the poll changed. *@
-    <CascadingValue Value="finalView" IsFixed="true">
+    <CascadingValue Value="finalView" IsFixed="true"><CascadingValue Value="dateZones" IsFixed="true">
     <div data-live-results data-live-src="@(live ? $"p/{a.EncodedId}/results/live" : null)">
     <h1 class="text-break">@d.Title</h1>
     <p class="text-secondary">
@@ -191,11 +191,16 @@ else if (access is { } a)
         }
     }
     </div>
-    </CascadingValue>
+    </CascadingValue></CascadingValue>
     <ReportLink Access="a" />
     @if (live)
     {
         <script type="module" src="@Assets["js/results-live.js"]"></script>
+    }
+    @if (dateZones is { BrowserRendered: true } && results is not null && d.Questions.Any(q => q.Type == PollType.Dates))
+    {
+        @* DESIGN.md §35.2: the slots' second line in the browser's zone (js/dates.js fills [data-utc] on load). *@
+        <script type="module" src="@Assets["js/dates.js"]"></script>
     }
 }
 @if (isPost)
@@ -255,6 +260,8 @@ else if (access is { } a)
     private ChangeLogPage changes = ChangeLogPage.Empty;
     private IReadOnlyList<FinalPick> finals = [];
     private FinalDateView finalView = FinalDateView.None;
+    /// <summary>The zones the dates views show times in (DESIGN.md §35.2).</summary>
+    private DatesZones? dateZones;
     /// <summary>An open poll's pick waiting for "Pick and close" (DESIGN.md §35.1).</summary>
     private FinalPick? confirmPick;
     private DateTimeOffset computedAt;
@@ -271,6 +278,7 @@ else if (access is { } a)
         if (access.Unavailable) { PollUnavailable.Answer(Http); return; } // DESIGN.md §34.8: 410, nothing of the poll
         var viewerZone = userId is null ? null : (await Users.GetUserAsync(Http.User))?.TimeZone;
         zone = PollTime.ViewerZone(viewerZone, access.Definition.TimeZone);
+        dateZones = DatesZones.For(access.Definition.TimeZone, viewerZone);
         changes = await Polls.ListChangesAsync(access, Http.RequestAborted);
         finals = FinalDateView.Of(access.Definition, access.Poll.FinalJson);
         finalView = new FinalDateView(FinalDates.Valid(access.Definition, FinalDates.Parse(access.Poll.FinalJson)),

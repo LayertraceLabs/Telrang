@@ -1600,6 +1600,10 @@ button.dates-cell:hover:not(:disabled) { border-color: var(--av-primary); }
 .dates-list-text > .dates-final-badge { margin-left: 0.375rem; vertical-align: text-bottom; }
 .final-line .dates-final-badge { margin-right: 0.25rem; vertical-align: text-bottom; }
 .dates-final-action { margin-left: auto; }
+/* A slot in the viewer's zone (DESIGN.md §35.2): a second line under the slot, hidden until js/dates.js fills it. */
+.dates-local { display: block; font-size: 0.75rem; line-height: 1.2; text-align: center; }
+.dates-list-text > .dates-local { text-align: start; }
+.dates-local[hidden], .dates-zones[hidden] { display: none; }
 .dates-grid .dates-grid-head { font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
 .dates-grid .dates-grid-name { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dates-grid-cell { text-align: center; }

@@ -3,9 +3,20 @@
    Default: the switcher is three radio inputs styled as segmented buttons; CSS shows the checked view (no script).
    Inside the vote form (FormView set, DESIGN.md §21.1) the switcher is three submit buttons named "view" that re-render
    with the posted answers and save nothing; the other panels are rendered hidden and dates.js switches client-side.
-   The choice is not persisted. The final date (DESIGN.md §35.1, FinalKey) carries a "Final" badge in every layout. *@
+   The choice is not persisted. The final date (DESIGN.md §35.1, FinalKey) carries a "Final" badge in every layout.
+   DESIGN.md §35.2: with the page's DatesZones a timed slot gets a second line in the viewer's zone when it reads differently
+   there, and the views one line naming both zones; rendered here for an account zone, else filled by js/dates.js from the
+   browser's zone (data-utc; hidden until then, so without JS only the poll's zone shows). The layouts stay in the poll's zone. *@
 
 <div class="@(FormView is null ? "dates-views" : "dates-views dates-views-form")" data-dates-views>
+    @if (Zones is { ServerRendered: true } sz && anyLocal)
+    {
+        <p class="small text-secondary mb-2 dates-zones">Poll time: @sz.PollZone · your time: @sz.AccountZone</p>
+    }
+    else if (Zones is { BrowserRendered: true } bz && anyTimed)
+    {
+        <p class="small text-secondary mb-2 dates-zones" data-dates-zones data-poll-zone="@bz.PollZone" hidden></p>
+    }
     @if (Preview && FormView is { } previewView)
     {
         @* The home page example: plain buttons, shown by dates.js (without JS only the first view is there). *@
@@ -81,6 +92,7 @@
                                         {
                                             @FinalBadge(o)
                                             @Cell(new DatesSlot(o, DatesView.Calendar))
+                                            @LocalLine(o)
                                         }
                                     </div>
                                 </td>
@@ -99,6 +111,7 @@
                 <div class="dates-list-text">
                     <span class="fw-semibold text-break">@DatesFormat.LongLabel(o)</span>
                     @FinalBadge(o)
+                    @LocalLine(o)
                     @if (!string.IsNullOrWhiteSpace(o.DescriptionMarkdown))
                     {
                         <div class="poll-markdown small text-secondary mt-1">@MarkdownRenderer.Render(o.DescriptionMarkdown)</div>
@@ -124,6 +137,7 @@
                         {
                             @FinalBadge(o)
                             @Cell(new DatesSlot(o, DatesView.Timeline))
+                            @LocalLine(o)
                         }
                     </div>
                 </li>
@@ -151,6 +165,28 @@
 
     private bool Hidden(DatesView v) => FormView is { } shown && shown != v;
 
+    /// <summary>The page's zones (DESIGN.md §35.2); none (home page example, editor preview): no second line.</summary>
+    [CascadingParameter] public DatesZones? Zones { get; set; }
+
+    private bool anyTimed, anyLocal;
+
+    /// <summary>The slot in the viewer's zone (DESIGN.md §35.2): server text for an account zone, else a placeholder js/dates.js fills.</summary>
+    private RenderFragment LocalLine(PollOption o) => __builder =>
+    {
+        if (Zones is { ServerRendered: true } z)
+        {
+            if (DatesFormat.LocalText(o, z.PollZone, z.AccountZone!) is { } text)
+            {
+                <span class="dates-local small text-secondary">@text</span>
+            }
+        }
+        else if (Zones is { BrowserRendered: true } b && DatesFormat.UtcAttributes(o, b.PollZone) is var (start, end))
+        {
+            <span class="dates-local small text-secondary" data-utc="@start" data-utc-end="@end" data-day="@o.Date!.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)"
+                  data-wall="@o.Start!.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)" hidden></span>
+        }
+    };
+
     private RenderFragment FinalBadge(PollOption o) => __builder =>
     {
         if (FinalKey is not null && string.Equals(o.Key, FinalKey, StringComparison.Ordinal))
@@ -176,6 +212,8 @@
             list.Add(o);
         }
         Months = byDate.Keys.Select(d => (d.Year, d.Month)).Distinct().ToList();
+        anyTimed = Options.Any(o => o.Date is not null && o.Start is not null);
+        anyLocal = Zones is { ServerRendered: true } z && Options.Any(o => DatesFormat.LocalText(o, z.PollZone, z.AccountZone!) is not null);
     }
 
     private static string Css(DatesView v) => BallotForm.ViewValue(v);

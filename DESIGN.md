@@ -1608,6 +1608,9 @@ Finding IDs (AV-, R2-, R3-) refer to internal audit and pentest reports; each en
 - 2026-12-04 (§35.1 implemented): the final date is mailed by the sweep, not at the pick, so "at most one an hour, the
   last pick wins" holds without a queue of its own; the close mail carries it when it goes first. The pick is offered on
   the list view's rows only, and an open poll's pick asks once before it closes the poll. Details in §35.1.
+- 2026-12-04 (§35.2 implemented): the viewer's-zone line shows per slot only when the slot reads differently there
+  (wall time or day), compared by result rather than by zone id; the server and `js/dates.js` share the copy
+  ("13:00–15:00 your time", "Poll time: X · your time: Y"). Details in §35.2.
 
 ## 14. Phase 5 (approved 2026-10-25; 5a, 5b part 1 and 5b part 2 implemented)
 
@@ -3319,7 +3322,7 @@ Two features set aside in 0.4. "Voters see who can when" from the old list alrea
 - **CSV.** A simple dates poll's results CSV gains the column `Final` (`yes` on the picked row, else empty); the long table
   of a structured poll gets one row `<question>,<option>,Final,yes`.
 
-### 35.2 Times in the viewer's zone (decided 2026-12-04)
+### 35.2 Times in the viewer's zone (decided 2026-12-04) [implemented]
 - Dates options stay wall-clock times in the poll's zone, and every layout (calendar, list, timeline) stays laid out in
   that zone: a slot never moves to another day for one viewer.
 - When the viewer's zone differs from the poll's, a timed slot gets a second line with the time in the viewer's zone
@@ -3327,6 +3330,21 @@ Two features set aside in 0.4. "Voters see who can when" from the old list alrea
   Signed-in with an account zone: rendered by the server (`PollTime`). Everyone else: `js/dates.js` fills it from the
   browser's zone (slots carry `data-utc`); without JS only the poll's zone shows, as now.
 - Whole-day options have no time and are never converted.
+
+Implemented (2026-12-04): details the spec left open.
+- **When the line shows.** Per slot, when its start reads differently in the viewer's zone (another wall time or another
+  day), not when the zone ids differ: a Berlin viewer of an Amsterdam poll sees nothing. The zones line shows only when at
+  least one slot got a line. An account zone equal to the poll's renders nothing (and no `data-utc`: the account zone wins over the browser's).
+- **Copy.** Slot: "13:00–15:00 your time", "12:00 your time" (a slot without an end), "Sun 03:00–05:00 your time" (the
+  weekday, English short form as elsewhere, when the day differs). Views: "Poll time: Europe/Amsterdam · your time:
+  America/New_York" above the switcher.
+- **Placement.** Under each timed slot in all three layouts (calendar cell, list text, timeline cell) on the vote and
+  results pages (`DatesZones` cascaded by both); the editor preview shows none.
+- **Conversion.** Wall time to UTC with the calendar file's rule (`EventTimes`, §35.1): a skipped time moves forward, a
+  repeated one is the first. Server: `DatesFormat.LocalText` from the account zone. Browser: the slot carries `data-utc`
+  (and `data-utc-end`, `data-day`, `data-wall`) on a hidden span; `js/dates.js` (`localTimes`) formats with
+  `Intl.DateTimeFormat` in the browser's zone on load (the vote page through `vote.js`, the results page loads it as a
+  module) and again after the owner's live results swap the content (`telrang:results-replaced` from `results-live.js`).
 
 ### 35.3 Conditions: "Only if" (proposed 2026-12-04, replaces the one-condition-per-page draft)
 Aim: rules strong enough for a real form, set up without an expression language and without operator dropdowns or

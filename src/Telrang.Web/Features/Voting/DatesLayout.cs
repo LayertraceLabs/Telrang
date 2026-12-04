@@ -1,6 +1,8 @@
 using System.Globalization;
 using Telrang.Core.Ballots;
+using Telrang.Core.Calendar;
 using Telrang.Core.Polls;
+using Telrang.Web.Features.Polls;
 
 namespace Telrang.Web.Features.Voting;
 
@@ -10,7 +12,25 @@ public enum DatesView { Calendar, List, Timeline }
 /// <summary>What a cell fragment of <see cref="DatesViews"/> renders: one option in one view.</summary>
 public sealed record DatesSlot(PollOption Option, DatesView View);
 
-/// <summary>Labels and groupings for dates polls. Dates are the poll's wall-clock dates; no time zone conversion.</summary>
+/// <summary>
+/// The zones a dates view shows times in (DESIGN.md §35.2), cascaded by the vote and results pages: the poll's (the layouts
+/// stay in it) and the viewer's account zone when it has one (then the second line is rendered here); without an account
+/// zone the slots carry <c>data-utc</c> and <c>js/dates.js</c> fills the line from the browser's zone.
+/// </summary>
+public sealed record DatesZones(string PollZone, string? AccountZone)
+{
+    /// <summary>The account zone is set and is another zone than the poll's.</summary>
+    public bool ServerRendered => AccountZone is not null && !string.Equals(AccountZone, PollZone, StringComparison.Ordinal);
+
+    /// <summary>No account zone: the browser's zone decides (js/dates.js).</summary>
+    public bool BrowserRendered => AccountZone is null;
+
+    /// <summary>The zones of a page: the poll's (UTC when unknown) and the account's when it is a known zone.</summary>
+    public static DatesZones For(string? pollZone, string? accountZone) =>
+        new(PollTime.IsKnown(pollZone) ? pollZone! : PollTime.Utc, PollTime.IsKnown(accountZone) ? accountZone : null);
+}
+
+/// <summary>Labels and groupings for dates polls. Dates are the poll's wall-clock dates; only <see cref="LocalText"/> converts.</summary>
 public static class DatesFormat
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -28,6 +48,31 @@ public static class DatesFormat
         { } s => s.ToString("HH:mm", Inv),
         _ => o.Date?.Day.ToString(Inv) ?? o.Label,
     };
+
+    /// <summary>
+    /// The second line of a timed slot in <paramref name="viewerZone"/> (DESIGN.md §35.2): "20:00 your time",
+    /// "20:00–22:00 your time", with the weekday when the day differs ("Fri 02:00 your time"). Null for a whole day, and when
+    /// the slot reads the same in both zones.
+    /// </summary>
+    public static string? LocalText(PollOption o, string pollZone, string viewerZone)
+    {
+        if (o.Start is not { } wall || o.Date is not { } day || EventTimes.For(o, PollTime.Zone(pollZone)) is not { AllDay: false } t) return null;
+        var zone = PollTime.Zone(viewerZone);
+        var start = TimeZoneInfo.ConvertTimeFromUtc(t.StartUtc, zone);
+        var startDay = DateOnly.FromDateTime(start);
+        if (startDay == day && start.Hour == wall.Hour && start.Minute == wall.Minute) return null;
+        var text = (startDay != day ? WeekdayShort[MondayIndex(startDay)] + " " : "") + start.ToString("HH:mm", Inv);
+        if (o.End is not null) text += "–" + TimeZoneInfo.ConvertTimeFromUtc(t.EndUtc, zone).ToString("HH:mm", Inv);
+        return text + " your time";
+    }
+
+    /// <summary>The slot's start (and end) in UTC for <c>data-utc</c> (js/dates.js); null for a whole day.</summary>
+    public static (string Start, string? End)? UtcAttributes(PollOption o, string pollZone)
+    {
+        if (o.Start is null || EventTimes.For(o, PollTime.Zone(pollZone)) is not { AllDay: false } t) return null;
+        return (Iso(t.StartUtc), o.End is null ? null : Iso(t.EndUtc));
+        static string Iso(DateTime d) => d.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Inv);
+    }
 
     /// <summary>Weeks of a month, Monday first; null = a day of the neighbouring month (empty cell).</summary>
     public static IEnumerable<DateOnly?[]> Weeks(int year, int month)

@@ -99,6 +99,7 @@ async function refresh() {
     // The page may have been left meanwhile (enhanced navigation): only swap into the same container.
     if (!fresh || container() !== target) return;
     target.replaceChildren(...Array.from(fresh.childNodes, node => document.importNode(node, true)));
+    target.dispatchEvent(new CustomEvent('telrang:results-replaced', { bubbles: true })); // dates.js fills the local times again
     setBadge(source !== null && source.readyState === EventSource.OPEN);
   } catch {
     // Offline or aborted: the next change or reopen tries again.
