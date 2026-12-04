@@ -1,0 +1,421 @@
+{
+  "Version": "0.4.1",
+  "GeneratedAt": "2026-12-04T09:10:42.0012449+00:00",
+  "SqliteSchema": "20261204053154_FinalDate",
+  "PostgresSchema": "20261204053202_FinalDate",
+  "Accounts": [
+    {
+      "Id": "92db0bad-590b-406d-b958-4179f49ecb88",
+      "Email": "admin@example.com",
+      "DisplayName": "Ada Admin",
+      "Admin": true,
+      "AuthenticatorKey": null,
+      "RecoveryCodes": []
+    },
+    {
+      "Id": "7a26b7d8-e4a6-46b1-bbb7-9c39eae941f6",
+      "Email": "owner@example.com",
+      "DisplayName": "Olive Owner",
+      "Admin": false,
+      "AuthenticatorKey": "H7HGKICROM3UOTAHNCUZZMUZNK72UOLW",
+      "RecoveryCodes": [
+        "FFB3B-6VHBR",
+        "G5BK3-FMNRK",
+        "2TYKN-JCD88",
+        "B2M99-FFH9F"
+      ]
+    },
+    {
+      "Id": "218638ea-675e-410b-9b39-9815929ce22a",
+      "Email": "voter@example.com",
+      "DisplayName": "Victor Voter",
+      "Admin": false,
+      "AuthenticatorKey": null,
+      "RecoveryCodes": []
+    },
+    {
+      "Id": "7778e0a1-9084-40bf-8554-33a71f79feda",
+      "Email": "Plain.User@Example.com",
+      "DisplayName": null,
+      "Admin": false,
+      "AuthenticatorKey": null,
+      "RecoveryCodes": []
+    }
+  ],
+  "Polls": [
+    {
+      "Name": "ranked",
+      "Id": "kkmhcOcWOUKwEh_fowLYtQ",
+      "Type": "Ranked",
+      "OwnerEmail": "owner@example.com",
+      "Title": "Trip 2027",
+      "VoterMode": "Public",
+      "Closed": false,
+      "OptionKeys": [
+        "paris",
+        "rome",
+        "_1",
+        "_2"
+      ],
+      "Results": [
+        "voters=5",
+        "_1 score=7 first=1 bans=0 ranks=1,1,0,0",
+        "paris score=7 first=1 bans=1 ranks=1,1,0,0",
+        "_2 score=4 first=1 bans=0 ranks=1,0,0,0",
+        "rome score=4 first=1 bans=1 ranks=1,0,0,0"
+      ],
+      "Changes": [
+        {
+          "Kind": "TitleChanged",
+          "Label": "Trip 2027",
+          "OldLabel": "Trip",
+          "BallotCount": null
+        },
+        {
+          "Kind": "Removed",
+          "Label": "Berlin",
+          "OldLabel": null,
+          "BallotCount": 3
+        },
+        {
+          "Kind": "Renamed",
+          "Label": "Roma",
+          "OldLabel": "Rome",
+          "BallotCount": null
+        },
+        {
+          "Kind": "Added",
+          "Label": "Lisbon",
+          "OldLabel": null,
+          "BallotCount": null
+        },
+        {
+          "Kind": "Added",
+          "Label": "Berlin",
+          "OldLabel": null,
+          "BallotCount": null
+        }
+      ]
+    },
+    {
+      "Name": "points",
+      "Id": "GqLbIGEBqE6_bf4zJeYLWQ",
+      "Type": "Points",
+      "OwnerEmail": "owner@example.com",
+      "Title": "Budget",
+      "VoterMode": "Invite",
+      "Closed": false,
+      "OptionKeys": [
+        "paris",
+        "rome",
+        "berlin"
+      ],
+      "Results": [
+        "voters=2",
+        "rome total=10 mean=5 supporters=2 max=6",
+        "paris total=8 mean=4 supporters=1 max=8",
+        "berlin total=6 mean=3 supporters=1 max=6"
+      ],
+      "Changes": []
+    },
+    {
+      "Name": "dates",
+      "Id": "QVFSLDHIPkuHZ53Xk-Ncrg",
+      "Type": "Dates",
+      "OwnerEmail": "owner@example.com",
+      "Title": "Meeting",
+      "VoterMode": "Accounts",
+      "Closed": false,
+      "OptionKeys": [
+        "2030-03-02",
+        "2030-03-03-19-00",
+        "2030-03-04-09-00-11-30"
+      ],
+      "Results": [
+        "voters=3",
+        "2030-03-02 yes=2 maybe=0 no=1 place=2",
+        "2030-03-03-19-00 yes=2 maybe=1 no=0 place=1",
+        "2030-03-04-09-00-11-30 yes=1 maybe=1 no=1 place=3"
+      ],
+      "Changes": []
+    },
+    {
+      "Name": "closed",
+      "Id": "5udrz9E5-k6xMBNINwHioA",
+      "Type": "Ranked",
+      "OwnerEmail": "voter@example.com",
+      "Title": "Lunch",
+      "VoterMode": "Public",
+      "Closed": true,
+      "OptionKeys": [
+        "pizza",
+        "sushi",
+        "salad"
+      ],
+      "Results": [
+        "voters=2",
+        "pizza score=5 first=1 bans=0 ranks=1,1,0",
+        "sushi score=3 first=1 bans=0 ranks=1,0,0",
+        "salad score=0 first=0 bans=0 ranks=0,0,0"
+      ],
+      "Changes": []
+    },
+    {
+      "Name": "final",
+      "Id": "CaKrK_DOGkS5ukm6kQr22w",
+      "Type": "Dates",
+      "OwnerEmail": "owner@example.com",
+      "Title": "Dinner",
+      "VoterMode": "Public",
+      "Closed": true,
+      "OptionKeys": [
+        "2030-04-05",
+        "2030-04-06-19-00-21-00",
+        "2030-04-07-18-00"
+      ],
+      "Results": [
+        "voters=2",
+        "2030-04-05 yes=1 maybe=0 no=1 place=3",
+        "2030-04-06-19-00-21-00 yes=2 maybe=0 no=0 place=1",
+        "2030-04-07-18-00 yes=1 maybe=1 no=0 place=2"
+      ],
+      "Changes": [
+        {
+          "Kind": "FinalPicked",
+          "Label": "Sat 2030-04-06 19:00\u201321:00",
+          "OldLabel": null,
+          "BallotCount": null
+        },
+        {
+          "Kind": "FinalChanged",
+          "Label": "Sun 2030-04-07 18:00",
+          "OldLabel": "Sat 2030-04-06 19:00\u201321:00",
+          "BallotCount": null
+        }
+      ]
+    },
+    {
+      "Name": "final-due",
+      "Id": "wCNvdYjaoUWb4RLlMlHDcQ",
+      "Type": "Dates",
+      "OwnerEmail": "owner@example.com",
+      "Title": "Board meeting",
+      "VoterMode": "Public",
+      "Closed": true,
+      "OptionKeys": [
+        "2030-04-05",
+        "2030-04-06-19-00-21-00",
+        "2030-04-07-18-00"
+      ],
+      "Results": [
+        "voters=2",
+        "2030-04-05 yes=1 maybe=0 no=1 place=3",
+        "2030-04-06-19-00-21-00 yes=2 maybe=0 no=0 place=1",
+        "2030-04-07-18-00 yes=1 maybe=1 no=0 place=2"
+      ],
+      "Changes": [
+        {
+          "Kind": "FinalPicked",
+          "Label": "Fri 2030-04-05",
+          "OldLabel": null,
+          "BallotCount": null
+        }
+      ]
+    },
+    {
+      "Name": "conditional",
+      "Id": "_0fzdmWu3kqy2BrPblwgvw",
+      "Type": "Choice",
+      "OwnerEmail": "owner@example.com",
+      "Title": "Garden party",
+      "VoterMode": "Public",
+      "Closed": false,
+      "OptionKeys": [
+        "yes",
+        "no"
+      ],
+      "Results": [
+        "voters=5"
+      ],
+      "Changes": [
+        {
+          "Kind": "RuleSet",
+          "Label": "Only if Coming? is No, or Food is Fish and Dessert is Cake",
+          "OldLabel": null,
+          "BallotCount": null
+        }
+      ]
+    }
+  ],
+  "Invites": [
+    {
+      "Poll": "points",
+      "Token": "c-LZxJbRoi43tQpCVVT-UQ",
+      "Alias": "Aunt Alice",
+      "Used": true,
+      "ClaimedByEmail": null
+    },
+    {
+      "Poll": "points",
+      "Token": "jxSb794qBLqlKZeH-zgbpQ",
+      "Alias": "Uncle Bob",
+      "Used": true,
+      "ClaimedByEmail": "voter@example.com"
+    },
+    {
+      "Poll": "points",
+      "Token": "blJK-ld5UFA6P7Zy9YO-Qg",
+      "Alias": null,
+      "Used": false,
+      "ClaimedByEmail": null
+    }
+  ],
+  "CookieVoter": {
+    "Poll": "ranked",
+    "Cookie": "CfDJ8CvTuOy8T3JDqFwD0MEI7f7WtJ7KQ0spoQsPLAe6b6Eov3WUDBM9qFGtB4BnNQESAS28LsCpTFuvGh8nuAd9cbYcQureaUice7-uo2xigWHxRpZEsVEV_WGkJRNfLvxIL4DTAgeFQzE4saky_ZIlAjA"
+  },
+  "NotifyEmail": "voter@example.com",
+  "PendingAccountId": "dc4c9039-4d49-4930-a0c2-c4546bdd19c6",
+  "PendingInviteEmail": "invitee@example.com",
+  "SmtpPassword": "fixture-smtp-password",
+  "AppDisplayName": "Fixture Votes",
+  "Settings": {
+    "App.DisplayName": "Fixture Votes",
+    "App.PublicUrl": "https://localhost",
+    "Legal.PageMarkdown": "# Legal\n\nFixture legal page.",
+    "Home.WelcomeMarkdown": "Welcome to the **fixture**.",
+    "Limits.MaxPollDurationDays": "0",
+    "Limits.VoterNameLength": "50",
+    "Theme.LightBase": "#1d4e89",
+    "Theme.LightHighlight": "#f2a541",
+    "Theme.Layout": "sidebar",
+    "Mail.Host": "smtp.example.test",
+    "Mail.Port": "587",
+    "Mail.Security": "StartTls",
+    "Mail.Username": "mailer",
+    "Mail.FromAddress": "vote@example.test",
+    "Mail.FromName": "Fixture Votes"
+  },
+  "BlockedRanges": [
+    "203.0.113.0/24",
+    "198.51.100.0/24"
+  ],
+  "BrandingFiles": [
+    "logo"
+  ],
+  "QueuedMailTo": [
+    "admin@example.com",
+    "voter@example.com"
+  ],
+  "SentMail": 4,
+  "RowCounts": {
+    "AdminActionLogs": 8,
+    "AppSettings": 17,
+    "AspNetRoleClaims": 0,
+    "AspNetRoles": 1,
+    "AspNetUserClaims": 0,
+    "AspNetUserLogins": 0,
+    "AspNetUserPasskeys": 0,
+    "AspNetUserRoles": 1,
+    "AspNetUserTokens": 2,
+    "AspNetUsers": 6,
+    "AuthSessions": 0,
+    "Ballots": 21,
+    "BlockedRanges": 2,
+    "InviteTokens": 3,
+    "OutboxMessages": 6,
+    "PollChanges": 9,
+    "PollCreations": 7,
+    "PollReports": 0,
+    "Polls": 7,
+    "ResponseDrafts": 0,
+    "SavedLooks": 0,
+    "SetupLinks": 4,
+    "WriterLocks": 0
+  },
+  "Finals": [
+    {
+      "Poll": "final",
+      "Question": "q1",
+      "Option": "2030-04-07-18-00",
+      "Seq": 2,
+      "Line": "Sun 2030-04-07 18:00 \u00B7 Europe/Amsterdam",
+      "Calendar": [
+        "UID:CaKrK_DOGkS5ukm6kQr22w-q1@telrang",
+        "SEQUENCE:2",
+        "DTSTART:20300407T160000Z",
+        "DTEND:20300407T170000Z",
+        "SUMMARY:Dinner",
+        "DESCRIPTION:https://localhost/p/CaKrK_DOGkS5ukm6kQr22w"
+      ],
+      "MailDueTo": null
+    },
+    {
+      "Poll": "final-due",
+      "Question": "q1",
+      "Option": "2030-04-05",
+      "Seq": 1,
+      "Line": "Fri 2030-04-05",
+      "Calendar": [
+        "UID:wCNvdYjaoUWb4RLlMlHDcQ-q1@telrang",
+        "SEQUENCE:1",
+        "DTSTART;VALUE=DATE:20300405",
+        "DTEND;VALUE=DATE:20300406",
+        "SUMMARY:Board meeting",
+        "DESCRIPTION:https://localhost/p/wCNvdYjaoUWb4RLlMlHDcQ"
+      ],
+      "MailDueTo": "Plain.User@Example.com"
+    }
+  ],
+  "Conditional": {
+    "Poll": "conditional",
+    "Questions": [
+      "voters=5",
+      "q1 Choice answered=5",
+      "q1 respondents=5 other=0",
+      "q1.yes count=4",
+      "q1.no count=1",
+      "q2 Text answered=1",
+      "q2 texts=1",
+      "q3 Number answered=3",
+      "q3 count=3 min=0 max=2 mean=1 median=1",
+      "q4 Choice answered=4",
+      "q4 respondents=4 other=1",
+      "q4.vegan count=1",
+      "q4.fish count=2",
+      "q5 Text answered=2",
+      "q5 texts=2",
+      "q6 Ranked answered=3",
+      "q6.cake score=4 first=2 bans=0 ranks=2,0",
+      "q6.fruit score=3 first=1 bans=0 ranks=1,1",
+      "q7 Text answered=3",
+      "q7 texts=3"
+    ],
+    "Rules": [
+      {
+        "Item": "page p2",
+        "Line": "Only if Coming? is Yes"
+      },
+      {
+        "Item": "group g1",
+        "Line": "Only if Coming? is Yes"
+      },
+      {
+        "Item": "question q2",
+        "Line": "Only if Coming? is No"
+      },
+      {
+        "Item": "question q5",
+        "Line": "Only if Guests is at least 1"
+      },
+      {
+        "Item": "question q7",
+        "Line": "Only if Coming? is No, or Food is Fish and Dessert is Cake"
+      }
+    ],
+    "VotePageLines": [
+      "Only if Coming? is No",
+      "Only if Coming? is Yes"
+    ]
+  }
+}
