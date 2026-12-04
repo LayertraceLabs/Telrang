@@ -1,6 +1,7 @@
 // The dates calendar of the poll editor (DESIGN.md §27): mouse drag ranges, a touch long-press drag (and a swipe that
 // selects nothing), Space and Shift+arrows, weekday headings, paged day settings, the clock picker (with an end before
-// the start refused), the month / year / decade picker and a typed year, and a selection past the options limit refused.
+// the start refused), the month / year / decade picker and a typed year, a time the zone's clock change skips refused,
+// and a selection past the options limit refused.
 // With E2E_SHOTS set (a directory), it also leaves screenshots of the calendar, the clock and the month picker at
 // desktop and phone widths in light and dark.
 import fs from 'node:fs';
@@ -141,6 +142,17 @@ export async function run({ state, check }) {
   await page.click(day('0001-01-01'));
   await page.waitFor(`document.querySelector('${day('0001-01-01')}').getAttribute('aria-pressed') === 'true'`, '0001-01-01 selected', 5000).catch(() => { });
   check('0001-01-01 can be selected', (await selected(page)).includes('0001-01-01'));
+
+  // ---- a time the poll's zone skips (spring clock change) is named on its day ---------------------------------------
+  await page.fill('.editor-form [id$="-f-timezone"]', 'Europe/Amsterdam');
+  await page.clickText('Text', '[aria-label="Options editor"] label');
+  await page.waitFor(`!!document.querySelector('textarea.editor-options-text')`, 'the dates text');
+  await page.fill('textarea.editor-options-text', '2027-03-28 02:30\n2027-03-29 19:00\n');
+  await page.clickText('Calendar', 'label');
+  await page.waitFor(`!!document.querySelector('.editor-calendar')`, 'the calendar again');
+  const gap = await page.waitFor(`[...document.querySelectorAll('.editor-day .invalid-feedback')].map(e => e.textContent.trim()).join('|') || false`,
+    'the skipped time named', 5000).catch(() => '');
+  check('a time the clock change skips is refused on its day', gap === 'That time does not exist on this day (clock change). Pick another time.', gap);
 
   // ---- past the options limit: refused, saying how many fit -------------------------------------------------------
   await page.clickText('Text', '[aria-label="Options editor"] label');
