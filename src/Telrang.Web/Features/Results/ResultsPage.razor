@@ -167,12 +167,21 @@ else if (access is { } a)
                 {
                     <h2 class="h4 text-break mt-4 mb-3 results-page-title" @key="pp.Key">@pp.Title</h2>
                 }
+                @if (pg.Page?.ShowIf is { Cases.Count: > 0 } pageRule)
+                {
+                    @* DESIGN.md §35.3: a conditional item's heading carries its rule; its counts are of those who reached it. *@
+                    <p class="small text-secondary mb-3 show-if-line">@Conditions.Describe(pageRule, d)</p>
+                }
                 @foreach (var block in pg.Blocks)
                 {
                     @if (block.Group is { } g)
                     {
                         <section class="results-group mb-4" @key="g.Key" aria-labelledby="group-@g.Key">
                             <h3 class="h5 text-break" id="group-@g.Key">@g.Title</h3>
+                            @if (g.ShowIf is { Cases.Count: > 0 } groupRule)
+                            {
+                                <p class="small text-secondary mb-2 show-if-line">@Conditions.Describe(groupRule, d)</p>
+                            }
                             @foreach (var q in block.Questions)
                             {
                                 @Section(d, r, q, true)
@@ -310,6 +319,10 @@ else if (access is { } a)
             else
             {
                 <h3 class="h5 text-break mb-1"><bdi>@BallotService.QuestionLabel(d, q)</bdi></h3>
+            }
+            @if (q.ShowIf is { Cases.Count: > 0 } questionRule)
+            {
+                <p class="small text-secondary mb-1 show-if-line">@Conditions.Describe(questionRule, d)</p>
             }
             @if (q.Type is PollType.Ranked or PollType.Points or PollType.Dates)
             {

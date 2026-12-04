@@ -29,7 +29,7 @@
                 <ul class="mb-0">
                     @foreach (var c in pending)
                     {
-                        <li><ChangeLine Kind="c.Kind" Label="@c.Label" OldLabel="@c.OldLabel" Question="@c.QuestionLabel"
+                        <li><ChangeLine Kind="c.Kind" Label="@c.Label" OldLabel="@c.OldLabel" Question="@c.QuestionLabel" ItemKey="@c.QuestionKey"
                             BallotCount="@(PollText.IsRemoval(c.Kind) ? (model.Answers ?? AnswerCounts.None).For(c) : null)" /></li>
                     }
                 </ul>
