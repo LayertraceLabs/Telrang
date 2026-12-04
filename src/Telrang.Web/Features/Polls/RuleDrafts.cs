@@ -63,27 +63,41 @@ public static class RuleDrafts
         }
     }
 
-    /// <summary>The question's draft key, given one first when it has none.</summary>
+    /// <summary>
+    /// The question's draft key, given one first when it has none: never one a question has or any rule still names, so a
+    /// test left on a removed question (shown as an error) can never attach to a new one.
+    /// </summary>
     public static string KeyOf(PollDraft d, QuestionDraft q)
     {
         ArgumentNullException.ThrowIfNull(d);
         ArgumentNullException.ThrowIfNull(q);
         if (!string.IsNullOrWhiteSpace(q.Key)) return q.Key;
-        var used = d.Questions.Select(x => x.Key).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var used = d.Questions.Select(x => x.Key).OfType<string>().Concat(Tests(d).Select(t => t.Question)).OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
         q.Key = Fresh(DraftQuestionPrefix, used);
         return q.Key;
     }
 
-    /// <summary>The option's draft key within its question, given one first when it has none.</summary>
-    public static string KeyOf(QuestionDraft q, OptionDraft o)
+    /// <summary>
+    /// The option's draft key within its question, given one first when it has none: never one an option of the question has
+    /// or any rule's test still ticks, so a tick left on a removed option (shown as an error) can never attach to a new one.
+    /// </summary>
+    public static string KeyOf(PollDraft d, QuestionDraft q, OptionDraft o)
     {
+        ArgumentNullException.ThrowIfNull(d);
         ArgumentNullException.ThrowIfNull(q);
         ArgumentNullException.ThrowIfNull(o);
         if (!string.IsNullOrWhiteSpace(o.Key)) return o.Key;
-        var used = q.Options.Select(x => x.Key).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var used = q.Options.Select(x => x.Key).Concat(Tests(d).SelectMany(t => t.Options ?? [])).OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
         o.Key = Fresh(DraftOptionPrefix, used);
         return o.Key;
     }
+
+    /// <summary>Every test of every rule in the draft.</summary>
+    private static IEnumerable<ShowTestDraft> Tests(PollDraft d) =>
+        d.Pages.Select(p => p?.ShowIf).Concat(d.Groups.Select(g => g?.ShowIf)).Concat(d.Questions.Select(q => q?.ShowIf))
+            .OfType<ShowIfDraft>().SelectMany(r => r.Cases ?? []).SelectMany(c => c?.Tests ?? []).OfType<ShowTestDraft>();
 
     private static string Fresh(string prefix, HashSet<string> used)
     {
@@ -156,7 +170,7 @@ public static class RuleDrafts
     public static void ToggleOption(PollDraft d, ShowCaseDraft c, QuestionDraft q, OptionDraft? option)
     {
         var key = KeyOf(d, q);
-        var ok = option is null ? Conditions.OtherKey : KeyOf(q, option);
+        var ok = option is null ? Conditions.OtherKey : KeyOf(d, q, option);
         var t = TestOf(c, key);
         if (t is null)
         {
@@ -165,4 +179,26 @@ public static class RuleDrafts
         }
         if (!t.Options.Remove(ok)) t.Options.Add(ok);
     }
+
+    /// <summary>
+    /// The ticked keys of a test that no chip shows (DESIGN.md §35.3): not a labelled option of a choice or ranked question, nor
+    /// Other where it is offered; a removed option, Other no longer offered, or any tick on a type without options. The
+    /// control draws each as a chip of its own, so it can be unticked without dropping the row.
+    /// </summary>
+    public static List<string> DeadTicks(QuestionDraft q, ShowTestDraft t)
+    {
+        ArgumentNullException.ThrowIfNull(q);
+        ArgumentNullException.ThrowIfNull(t);
+        var live = new HashSet<string>(StringComparer.Ordinal);
+        if (q.Type is PollType.Choice or PollType.Ranked)
+        {
+            foreach (var o in q.Options) if (o.Key is { } k && !string.IsNullOrWhiteSpace(o.Label)) live.Add(k);
+            if (q.Type == PollType.Choice && q.AllowOther) live.Add(Conditions.OtherKey);
+        }
+        return t.Options.Where(k => !live.Contains(k)).Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>The chip text of a dead tick: "Other", an option without a label, or a removed one.</summary>
+    public static string DeadLabel(QuestionDraft q, string key) =>
+        key == Conditions.OtherKey ? "Other" : q.Options.Any(o => o.Key == key) ? "Unnamed option" : "Removed option";
 }

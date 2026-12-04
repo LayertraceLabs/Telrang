@@ -128,13 +128,15 @@ public static class Conditions
     private static bool RuleHolds(ShowIf? rule, Dictionary<string, PollQuestion> byKey, IReadOnlyDictionary<string, Answer> answers,
         IReadOnlySet<string> shown)
     {
-        if (rule is null || rule.Cases.Count == 0) return true;
-        bool Test(ShowTest t)
+        // Null-safe for rules built from form input (the preview): a missing case list is no rule, a test without a
+        // question is false.
+        if (rule?.Cases is not { Count: > 0 } cases) return true;
+        bool Test(ShowTest? t)
         {
-            if (!shown.Contains(t.Question) || !byKey.TryGetValue(t.Question, out var q)) return false;
-            return Matches(q, t, answers.GetValueOrDefault(t.Question)) != t.Not;
+            if (t?.Question is not { } key || !shown.Contains(key) || !byKey.TryGetValue(key, out var q)) return false;
+            return Matches(q, t, answers.GetValueOrDefault(key)) != t.Not;
         }
-        return rule.Cases.Any(c => c.Tests.All(Test));
+        return cases.Any(c => c?.Tests is { } tests && tests.All(Test));
     }
 
     /// <summary>
@@ -148,14 +150,15 @@ public static class Conditions
         if (ca.Count != cb.Count) return false;
         for (var i = 0; i < ca.Count; i++)
         {
-            var ta = ca[i].Tests;
-            var tb = cb[i].Tests;
+            var ta = ca[i]?.Tests ?? [];
+            var tb = cb[i]?.Tests ?? [];
             if (ta.Count != tb.Count) return false;
             for (var j = 0; j < ta.Count; j++)
             {
                 var (x, y) = (ta[j], tb[j]);
+                if (x is null || y is null) { if (x is not null || y is not null) return false; continue; }
                 if (!string.Equals(x.Question, y.Question, StringComparison.Ordinal) || x.Not != y.Not || x.Min != y.Min || x.Max != y.Max
-                    || !x.Options.SequenceEqual(y.Options, StringComparer.Ordinal)) return false;
+                    || !(x.Options ?? []).SequenceEqual(y.Options ?? [], StringComparer.Ordinal)) return false;
             }
         }
         return true;
@@ -168,14 +171,15 @@ public static class Conditions
     private static bool Matches(PollQuestion q, ShowTest t, Answer? answer)
     {
         var answered = answer is { Answered: true };
+        var options = t.Options ?? [];
         switch (q.Type)
         {
             case PollType.Choice:
-                if (t.Options.Count == 0) return answered;
-                return answered && (answer!.Picked.Any(t.Options.Contains) || (answer.Other && t.Options.Contains(OtherKey)));
+                if (options.Count == 0) return answered;
+                return answered && (answer!.Picked.Any(options.Contains) || (answer.Other && options.Contains(OtherKey)));
             case PollType.Ranked:
-                if (t.Options.Count == 0) return answered;
-                return answered && answer!.Picked.Count > 0 && t.Options.Contains(answer.Picked[0]);
+                if (options.Count == 0) return answered;
+                return answered && answer!.Picked.Count > 0 && options.Contains(answer.Picked[0]);
             case PollType.Number:
                 if (t.Min is null && t.Max is null) return answered;
                 return answered && answer!.Number is { } v && (t.Min is not { } lo || v >= lo) && (t.Max is not { } hi || v <= hi);
@@ -249,26 +253,29 @@ public static class Conditions
     public static string Describe(ShowIfDraft? rule, PollDraft draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
-        if (rule is null) return "";
+        if (rule?.Cases is null) return "";
         var byKey = new Dictionary<string, QuestionDraft>(StringComparer.Ordinal);
-        foreach (var q in draft.Questions) if (!string.IsNullOrEmpty(q?.Key)) byKey.TryAdd(q.Key, q);
-        var asRule = new ShowIf(rule.Cases.Select(c => new ShowCase(c.Tests.Select(t =>
-            new ShowTest(t.Question) { Options = t.Options, Not = t.Not, Min = t.Min, Max = t.Max }).ToList())).ToList());
+        foreach (var q in draft.Questions ?? []) if (!string.IsNullOrEmpty(q?.Key)) byKey.TryAdd(q.Key, q);
+        // Form input (a restored browser draft) may hold nulls: they are left out, never thrown on.
+        var asRule = new ShowIf(rule.Cases.Where(c => c is not null).Select(c => new ShowCase((c.Tests ?? []).Where(t => t is not null).Select(t =>
+            new ShowTest(t.Question ?? "") { Options = (t.Options ?? []).OfType<string>().ToList(), Not = t.Not, Min = t.Min, Max = t.Max }).ToList())).ToList());
         return Describe(asRule, key => byKey.GetValueOrDefault(key)?.Prompt,
-            (key, option) => byKey.GetValueOrDefault(key)?.Options.FirstOrDefault(o => o.Key == option)?.Label);
+            (key, option) => byKey.GetValueOrDefault(key)?.Options?.FirstOrDefault(o => o?.Key == option)?.Label);
     }
 
     private static string Describe(ShowIf? rule, Func<string, string?> prompt, Func<string, string, string?> optionLabel)
     {
-        if (rule is null || rule.Cases.Count == 0) return "";
-        string Name(string key) => string.IsNullOrWhiteSpace(prompt(key)) ? key : prompt(key)!.Trim();
+        if (rule?.Cases is not { Count: > 0 }) return "";
+        string Name(string key) => key.Length == 0 ? "a removed question" : string.IsNullOrWhiteSpace(prompt(key)) ? key : prompt(key)!.Trim();
         string Label(string q, string o) => o == OtherKey ? "Other" : optionLabel(q, o) is { Length: > 0 } l ? l : o;
         string Num(decimal d) => new NumberBallot(d).ToInvariantString();
         string One(ShowTest t)
         {
-            var name = Name(t.Question);
+            var key = t.Question ?? "";
+            var name = Name(key);
             var not = t.Not ? "is not" : "is";
-            if (t.Options.Count > 0) return $"{name} {not} {string.Join(" or ", t.Options.Select(o => Label(t.Question, o)))}";
+            var options = t.Options ?? [];
+            if (options.Count > 0) return $"{name} {not} {string.Join(" or ", options.Select(o => Label(key, o ?? "")))}";
             return (t.Min, t.Max) switch
             {
                 (null, null) => $"{name} {not} answered",
@@ -278,6 +285,7 @@ public static class Conditions
                 (null, { } hi) => $"{name} {not} at most {Num(hi)}",
             };
         }
-        return "Only if " + string.Join(", or ", rule.Cases.Select(c => string.Join(" and ", c.Tests.Select(One))));
+        var cases = rule.Cases.Where(c => c?.Tests is { Count: > 0 }).Select(c => string.Join(" and ", c.Tests.OfType<ShowTest>().Select(One))).ToList();
+        return cases.Count == 0 ? "" : "Only if " + string.Join(", or ", cases);
     }
 }

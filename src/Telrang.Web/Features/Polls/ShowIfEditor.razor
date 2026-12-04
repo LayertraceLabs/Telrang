@@ -233,12 +233,31 @@
                 default:
                     throw new InvalidOperationException($"Unknown question type {q.Type}.");
             }
+            @if (on && RuleDrafts.DeadTicks(q, test!) is { Count: > 0 } dead)
+            {
+                @* Ticks that no chip above shows (a removed option, Other no longer offered, a type without options): each can be
+                   unticked on its own. *@
+                <div class="only-if-chips" role="group" aria-label="@($"{name}: removed answers")">
+                    @foreach (var key in dead)
+                    {
+                        <button type="button" class="only-if-chip only-if-chip-dead" aria-pressed="true" title="Untick"
+                                @onclick="() => UntickAsync(test!, key)"><Icon Name="x" /> @RuleDrafts.DeadLabel(q, key)</button>
+                    }
+                </div>
+            }
             @if (on)
             {
                 @TestErrors(ci, ti)
             }
         </li>
     };
+
+
+    private Task UntickAsync(ShowTestDraft t, string key)
+    {
+        t.Options.RemoveAll(k => k == key);
+        return ChangedAsync();
+    }
 
     /// <summary>A test on a question the item can no longer look at (removed, or moved after it): shown with its error until removed.</summary>
     private RenderFragment Orphan(ShowCaseDraft c, int ci, ShowTestDraft t) => __builder =>
