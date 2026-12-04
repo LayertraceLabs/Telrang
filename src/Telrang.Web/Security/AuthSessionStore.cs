@@ -60,9 +60,16 @@ public sealed class AuthSessionStore(
     {
         if (!SecretTokens.TryHash(key, out var hash)) return;
         var row = NewRow(hash, ticket);
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        await db.AuthSessions.Where(s => s.Id == hash && s.UserId == row.UserId).ExecuteUpdateAsync(s => s
-            .SetProperty(x => x.Ticket, row.Ticket).SetProperty(x => x.ExpiresAt, row.ExpiresAt), cancellationToken);
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            await db.AuthSessions.Where(s => s.Id == hash && s.UserId == row.UserId).ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Ticket, row.Ticket).SetProperty(x => x.ExpiresAt, row.ExpiresAt), cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The browser left before the response was done: nobody receives it, and the next request renews.
+        }
     }
 
     private AuthSession NewRow(string hash, AuthenticationTicket ticket) => new()
