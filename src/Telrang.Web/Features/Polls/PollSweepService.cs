@@ -88,6 +88,7 @@ public sealed class PollSweepService(
         {
             await DeleteClosedDraftsAsync(ct);
             await NotifyClosedAsync(ct);
+            await NotifyFinalAsync(ct);
             var now = time.GetUtcNow();
             if (lastRetention is null || now - lastRetention >= RetentionInterval)
             {
@@ -130,7 +131,8 @@ public sealed class PollSweepService(
     /// <summary>
     /// Mails every subscriber of every poll that closed since the last pass. Returns the number of mails queued.
     /// Does nothing (and marks nothing) while mail or the public URL is not configured, so those closes are
-    /// handled once both are set.
+    /// handled once both are set. A poll with final dates (DESIGN.md §35.1) carries them and their calendar files in the
+    /// mail, and its pending "Final date" mail is then done.
     /// </summary>
     public async Task<int> NotifyClosedAsync(CancellationToken ct = default)
     {
@@ -140,7 +142,8 @@ public sealed class PollSweepService(
         var now = time.GetUtcNow();
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var candidates = (await NotifyCandidates(db, now)
-                .Select(p => new { p.Id, p.Title, p.Type, p.QuestionCount, p.PageCount, p.ClosedAt, p.ClosesAt, p.ClosedNotifiedAt }).ToListAsync(ct))
+                .Select(p => new { p.Id, p.Title, p.Type, p.QuestionCount, p.PageCount, p.ClosedAt, p.ClosesAt, p.ClosedNotifiedAt, p.FinalJson })
+                .ToListAsync(ct))
             .Where(p => NotifyDue(p.ClosedAt, p.ClosesAt, p.ClosedNotifiedAt, now))
             .ToList();
         var access = new PollAccessService(dbFactory, time, voterKeys);
@@ -154,12 +157,18 @@ public sealed class PollSweepService(
             // A close mail days late (mail or the public URL was off at the time) is noise: marked, not sent.
             if (now - PollState.ClosedOn(poll.ClosedAt, poll.ClosesAt) > NotifyMaxAge) continue;
             var pollId = poll.Id;
-            var recipients = await (from b in db.Ballots
-                                    where b.PollId == pollId && b.NotifyOnClose && b.UserId != null
-                                    join u in db.Users on b.UserId equals u.Id
-                                    select new { u.Id, u.Email }).Distinct().ToListAsync(ct);
             var encoded = PollId.Encode(pollId);
-            foreach (var r in recipients.DistinctBy(r => r.Id))
+            var finals = "";
+            if (poll.FinalJson is not null)
+            {
+                // The definition only when there is a pick to name; the picks this mail carries count as mailed.
+                var definition = PollJson.DeserializeDefinition(await db.Polls.Where(p => p.Id == pollId).Select(p => p.DefinitionJson).SingleAsync(ct));
+                finals = FinalDateView.MailLines(definition, FinalDateView.Of(definition, poll.FinalJson), encoded, linkBase);
+                if (finals.Length > 0)
+                    await db.Polls.Where(p => p.Id == pollId).ExecuteUpdateAsync(u => u
+                        .SetProperty(p => p.FinalMailDueAt, (DateTimeOffset?)null).SetProperty(p => p.FinalMailedAt, now), ct);
+            }
+            foreach (var r in await SubscribersAsync(db, pollId, ct))
             {
                 // Per recipient, as that account: it may still act with a verified address and still reach the results
                 // (a revoked invitation, a transfer away from a password poll or a password change take that away).
@@ -167,6 +176,7 @@ public sealed class PollSweepService(
                 if (await access.GetAsync(db, encoded, VisitorContext.ForUser(r.Id), tracking: false, ct) is not { CanSeeResults: true }) continue;
                 var body = new StringBuilder()
                     .Append('“').Append(poll.Title).Append("” has closed (").Append(PollText.KindLine(poll.Type, poll.QuestionCount, poll.PageCount)).Append(").\n\n")
+                    .Append(finals)
                     .Append("Results: ").Append(linkBase).Append("p/").Append(encoded).Append("/results\n\n")
                     .Append("Stop emails about this poll: ").Append(linkBase).Append("notify/off/").Append(UnsubscribeToken(r.Id, pollId)).Append('\n')
                     .ToString();
@@ -175,6 +185,70 @@ public sealed class PollSweepService(
         }
         return queued;
     }
+
+    /// <summary>Shortest time between two mailings of a poll's final dates (DESIGN.md §35.1).</summary>
+    public static readonly TimeSpan FinalMailInterval = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// "Final date" mails (DESIGN.md §35.1): for every poll with a pick waiting (<see cref="Poll.FinalMailDueAt"/>) and no
+    /// mailing of its picks in the last <see cref="FinalMailInterval"/>, one mail to each close-mail subscriber the close mail
+    /// would reach (may act with a verified address, can see the results), naming the picks the poll holds now (the last pick wins). Picks cleared
+    /// meanwhile send nothing. Runs after <see cref="NotifyClosedAsync"/>, whose close mail carries the picks itself.
+    /// Returns the number of mails queued; does nothing while mail or the public URL is not configured.
+    /// </summary>
+    public async Task<int> NotifyFinalAsync(CancellationToken ct = default)
+    {
+        var s = settings.Current;
+        if (!s.Mail.IsConfigured || s.PublicUrl is not { } publicUrl) return 0;
+        var linkBase = publicUrl.TrimEnd('/') + "/";
+        var now = time.GetUtcNow();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        // The times are compared in memory, like the close instants (one rule for both providers).
+        var candidates = (await db.Polls.AsNoTracking().Where(p => p.FinalMailDueAt != null)
+                .Select(p => new { p.Id, p.Title, p.FinalMailDueAt, p.FinalMailedAt }).ToListAsync(ct))
+            .Where(p => p.FinalMailedAt is not { } last || now - last >= FinalMailInterval)
+            .ToList();
+        var access = new PollAccessService(dbFactory, time, voterKeys);
+        var queued = 0;
+        foreach (var poll in candidates)
+        {
+            var pollId = poll.Id;
+            var due = poll.FinalMailDueAt;
+            var stored = await db.Polls.AsNoTracking().Where(p => p.Id == pollId).Select(p => new { p.DefinitionJson, p.FinalJson }).SingleOrDefaultAsync(ct);
+            if (stored is null) continue;
+            var definition = PollJson.DeserializeDefinition(stored.DefinitionJson);
+            var encoded = PollId.Encode(pollId);
+            var finals = FinalDateView.MailLines(definition, FinalDateView.Of(definition, stored.FinalJson), encoded, linkBase);
+            // Claimed with a conditional update, so no pick is mailed twice; nothing left to name = nothing mailed.
+            var claimed = finals.Length == 0
+                ? await db.Polls.Where(p => p.Id == pollId && p.FinalMailDueAt == due)
+                    .ExecuteUpdateAsync(u => u.SetProperty(p => p.FinalMailDueAt, (DateTimeOffset?)null), ct)
+                : await db.Polls.Where(p => p.Id == pollId && p.FinalMailDueAt == due)
+                    .ExecuteUpdateAsync(u => u.SetProperty(p => p.FinalMailDueAt, (DateTimeOffset?)null).SetProperty(p => p.FinalMailedAt, now), ct);
+            if (claimed != 1 || finals.Length == 0) continue;
+            foreach (var r in await SubscribersAsync(db, pollId, ct))
+            {
+                if (emails.Reveal(r.Email) is not { } address || !await AccountGate.MayActAsync(db, r.Id, ct, verifiedEmail: true)) continue;
+                if (await access.GetAsync(db, encoded, VisitorContext.ForUser(r.Id), tracking: false, ct) is not { CanSeeResults: true }) continue;
+                var body = new StringBuilder()
+                    .Append('“').Append(poll.Title).Append("”\n\n")
+                    .Append(finals)
+                    .Append("Poll: ").Append(linkBase).Append("p/").Append(encoded).Append("\n\n")
+                    .Append("Stop emails about this poll: ").Append(linkBase).Append("notify/off/").Append(UnsubscribeToken(r.Id, pollId)).Append('\n')
+                    .ToString();
+                if (await mail.EnqueueAsync(address, $"Final date: {poll.Title}", body, MailType.FinalDate, ct: ct)) queued++;
+            }
+        }
+        return queued;
+    }
+
+    /// <summary>The distinct accounts that ticked "Email me when this poll closes" on any response of the poll.</summary>
+    private static async Task<List<(string Id, string? Email)>> SubscribersAsync(ApplicationDbContext db, Guid pollId, CancellationToken ct) =>
+        (await (from b in db.Ballots
+                where b.PollId == pollId && b.NotifyOnClose && b.UserId != null
+                join u in db.Users on b.UserId equals u.Id
+                select new { u.Id, u.Email }).Distinct().ToListAsync(ct))
+        .DistinctBy(r => r.Id).Select(r => (r.Id, (string?)r.Email)).ToList();
 
     /// <summary>Closes older than this when the sweep first sees them are marked handled without mail.</summary>
     public static readonly TimeSpan NotifyMaxAge = TimeSpan.FromDays(7);

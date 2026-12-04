@@ -55,6 +55,15 @@ public sealed record ChangeLogPage(IReadOnlyList<PollChange> Entries, int Total)
     public static readonly ChangeLogPage Empty = new([], 0);
 }
 
+/// <summary>
+/// <see cref="WouldClose"/>: the poll is open and the pick would close it; the owner has not confirmed (DESIGN.md §35.1).
+/// <see cref="Invalid"/>: refused with <see cref="FinalPickResult.Error"/>. <see cref="NotFound"/>: not the caller's poll.
+/// </summary>
+public enum FinalPickStatus { Ok, NotFound, Invalid, WouldClose }
+
+/// <param name="Closed">The pick closed the poll.</param>
+public sealed record FinalPickResult(FinalPickStatus Status, string? Error = null, bool Closed = false);
+
 public sealed record GeneratedInvite(string? Alias, string Token);
 
 public sealed record InviteSummary(Guid Id, string? Alias, DateTimeOffset CreatedAt, bool Used);
@@ -327,8 +336,25 @@ public sealed class PollService(
                     QuestionLabel = c.QuestionLabel is null ? null : Clip(c.QuestionLabel),
                 });
             }
-            await CapChangeLogAsync(db, poll.Id, changes.Count, ct);
         }
+
+        // DESIGN.md §35.1: a final date whose option (or question) the edit removed is cleared, and the log says so.
+        var picks = FinalDates.Parse(poll.FinalJson);
+        var keptPicks = FinalDates.Valid(updated, picks);
+        var cleared = 0;
+        if (keptPicks.Count != picks.Count)
+        {
+            foreach (var q in stored.Questions)
+            {
+                if (FinalDates.Option(q, picks) is not { } gone || keptPicks.ContainsKey(q.Key)) continue;
+                db.PollChanges.Add(FinalEntry(poll.Id, stored, q, OptionChangeKind.FinalCleared, gone, null, now, changes.Count + cleared));
+                cleared++;
+            }
+            poll.FinalJson = FinalDates.Serialize(keptPicks);
+            poll.FinalSeq++;
+        }
+        var logged = changes.Count + cleared;
+        if (logged > 0) await CapChangeLogAsync(db, poll.Id, logged, ct);
 
         // ClosesAt is frozen at creation: an edit never moves it (not even after the admin changed the max duration).
         // Only a changed close date recomputes it: a new date, or the date removed.
@@ -513,6 +539,82 @@ public sealed class PollService(
         notifier.Changed(a.Poll.Id);
         return (true, null);
     }
+
+    public const string FinalOptionMessage = "Pick one of the poll's dates.";
+
+    /// <summary>
+    /// Picks, changes or clears (<paramref name="optionKey"/> null) the final date of the dates question
+    /// <paramref name="questionKey"/> (DESIGN.md §35.1). On an open poll a pick also closes it, in the same transaction, but
+    /// only with <paramref name="closeIfOpen"/> (the owner confirmed "Pick and close"); without it the answer is
+    /// <see cref="FinalPickStatus.WouldClose"/> and nothing changes. Logged in the change log; a pick (not a clear) marks the
+    /// poll for its "Final date" mail (<see cref="PollSweepService.NotifyFinalAsync"/>).
+    /// </summary>
+    public async Task<FinalPickResult> SetFinalAsync(string userId, string encodedId, string? questionKey, string? optionKey, bool closeIfOpen,
+        CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (!await AccountGate.MayActAsync(db, userId, ct)) return new FinalPickResult(FinalPickStatus.NotFound);
+        await using var tx = await db.Database.BeginWriteAsync(ct);
+        var a = await access.GetAsync(db, encodedId, VisitorContext.ForUser(userId), tracking: true, ct);
+        if (a is null || !a.CanEdit) return new FinalPickResult(FinalPickStatus.NotFound);
+        if (a.IsDisabled) return new FinalPickResult(FinalPickStatus.Invalid, PollAccessService.DisabledMessage);
+        var q = a.Definition.Questions.FirstOrDefault(x => x.Type == PollType.Dates && string.Equals(x.Key, questionKey, StringComparison.Ordinal));
+        if (q is null) return new FinalPickResult(FinalPickStatus.Invalid, FinalOptionMessage);
+        PollOption? option = null;
+        if (optionKey is not null)
+        {
+            option = q.Options.FirstOrDefault(o => string.Equals(o.Key, optionKey, StringComparison.Ordinal));
+            if (option is null) return new FinalPickResult(FinalPickStatus.Invalid, FinalOptionMessage);
+        }
+
+        var poll = a.Poll;
+        var picks = FinalDates.Valid(a.Definition, FinalDates.Parse(poll.FinalJson));
+        var before = FinalDates.Option(q, picks);
+        var closes = option is not null && !a.IsClosed;
+        if (closes && !closeIfOpen) return new FinalPickResult(FinalPickStatus.WouldClose);
+        if (before?.Key == option?.Key && !closes) return new FinalPickResult(FinalPickStatus.Ok); // nothing to change
+        if (!changeLimiter.TryTake(poll.Id))
+        {
+            abuse.Record(client.Key, userId, AbuseSignal.LimitRefused);
+            return new FinalPickResult(FinalPickStatus.Invalid, ChangeLogLimiter.Refused);
+        }
+
+        var now = time.GetUtcNow();
+        if (before?.Key != option?.Key)
+        {
+            var next = new Dictionary<string, string>(picks, StringComparer.Ordinal);
+            if (option is null) next.Remove(q.Key);
+            else next[q.Key] = option.Key;
+            poll.FinalJson = FinalDates.Serialize(next);
+            poll.FinalSeq++;
+            var kind = option is null ? OptionChangeKind.FinalCleared : before is null ? OptionChangeKind.FinalPicked : OptionChangeKind.FinalChanged;
+            db.PollChanges.Add(FinalEntry(poll.Id, a.Definition, q, kind, option ?? before!, before, now, 0));
+            await CapChangeLogAsync(db, poll.Id, 1, ct);
+        }
+        if (option is not null) poll.FinalMailDueAt = now; // the last pick wins: the sweep mails what the poll holds then
+        if (closes) poll.ClosedAt = now;
+        poll.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        if (closes) await DeleteDraftsAsync(db, [poll.Id], ct);
+        notifier.Changed(poll.Id);
+        return new FinalPickResult(FinalPickStatus.Ok, Closed: closes);
+    }
+
+    /// <summary>A change log entry about the final date of <paramref name="q"/> (DESIGN.md §35.1), named like an option entry.</summary>
+    private static PollChange FinalEntry(Guid pollId, PollDefinition d, PollQuestion q, OptionChangeKind kind, PollOption option, PollOption? before,
+        DateTimeOffset at, int seq) => new()
+        {
+            Id = Guid.NewGuid(),
+            PollId = pollId,
+            At = at,
+            Seq = seq,
+            Kind = kind,
+            Label = Clip(Voting.DatesFormat.LongLabel(option)),
+            OldLabel = kind == OptionChangeKind.FinalChanged && before is not null ? Clip(Voting.DatesFormat.LongLabel(before)) : null,
+            QuestionKey = q.Key.Length <= PollChange.MaxKeyLength ? q.Key : null,
+            QuestionLabel = d.Questions.Count > 1 ? Clip(Voting.BallotService.QuestionLabel(d, q)) : null,
+        };
 
     /// <summary>
     /// Creates max(<paramref name="count"/>, aliases.Count) single-person tokens. Aliases are assigned

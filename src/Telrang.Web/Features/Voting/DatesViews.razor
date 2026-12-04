@@ -3,7 +3,7 @@
    Default: the switcher is three radio inputs styled as segmented buttons; CSS shows the checked view (no script).
    Inside the vote form (FormView set, DESIGN.md §21.1) the switcher is three submit buttons named "view" that re-render
    with the posted answers and save nothing; the other panels are rendered hidden and dates.js switches client-side.
-   The choice is not persisted. *@
+   The choice is not persisted. The final date (DESIGN.md §35.1, FinalKey) carries a "Final" badge in every layout. *@
 
 <div class="@(FormView is null ? "dates-views" : "dates-views dates-views-form")" data-dates-views>
     @if (Preview && FormView is { } previewView)
@@ -79,6 +79,7 @@
                                     <div class="dates-slots">
                                         @foreach (var o in slots)
                                         {
+                                            @FinalBadge(o)
                                             @Cell(new DatesSlot(o, DatesView.Calendar))
                                         }
                                     </div>
@@ -97,6 +98,7 @@
             <li class="list-group-item dates-list-row" @key="o.Key">
                 <div class="dates-list-text">
                     <span class="fw-semibold text-break">@DatesFormat.LongLabel(o)</span>
+                    @FinalBadge(o)
                     @if (!string.IsNullOrWhiteSpace(o.DescriptionMarkdown))
                     {
                         <div class="poll-markdown small text-secondary mt-1">@MarkdownRenderer.Render(o.DescriptionMarkdown)</div>
@@ -120,6 +122,7 @@
                     <div class="dates-slots">
                         @foreach (var o in slots)
                         {
+                            @FinalBadge(o)
                             @Cell(new DatesSlot(o, DatesView.Timeline))
                         }
                     </div>
@@ -143,7 +146,18 @@
     /// <summary>With <see cref="FormView"/>: the name of the switcher's submit buttons (the question's field prefix + "view").</summary>
     [Parameter] public string ViewName { get; set; } = BallotForm.ViewField;
 
+    /// <summary>The option key of the question's final date (DESIGN.md §35.1): that option gets a "Final" badge in every view.</summary>
+    [Parameter] public string? FinalKey { get; set; }
+
     private bool Hidden(DatesView v) => FormView is { } shown && shown != v;
+
+    private RenderFragment FinalBadge(PollOption o) => __builder =>
+    {
+        if (FinalKey is not null && string.Equals(o.Key, FinalKey, StringComparison.Ordinal))
+        {
+            <span class="badge dates-final-badge" data-final>Final</span>
+        }
+    };
 
     private static readonly DatesView[] AllViews = [DatesView.Calendar, DatesView.List, DatesView.Timeline];
     private static int counter;

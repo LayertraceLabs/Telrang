@@ -58,6 +58,8 @@ public enum MailType
     PollDisabled,
     /// <summary>"A poll was reported" to the admins (DESIGN.md §34.8): no poll, report text or contact in it.</summary>
     ReportReceived,
+    /// <summary>"Final date" to the close-mail subscribers of a poll whose final date was picked after it closed (DESIGN.md §35.1).</summary>
+    FinalDate,
 }
 
 /// <summary>

@@ -1594,6 +1594,12 @@ button.dates-cell:hover:not(:disabled) { border-color: var(--av-primary); }
 .dates-stack-maybe { fill: var(--av-warning-border); }
 .dates-best { border-color: var(--av-accent); box-shadow: inset 0 0 0 1px var(--av-accent); } /* best date(s): the highlight */
 .badge.dates-best-badge { border: 1px solid var(--av-accent-border-subtle); background-color: var(--av-accent-subtle); color: var(--av-accent-text); }
+/* The final date (DESIGN.md §35.1): the base tint, never the highlight (that stays with the best date, §11). */
+.badge.dates-final-badge { border: 1px solid var(--av-primary-border-subtle); background-color: var(--av-primary-subtle); color: var(--av-primary-text); }
+.dates-slots > .dates-final-badge { align-self: center; font-size: 0.6875rem; }
+.dates-list-text > .dates-final-badge { margin-left: 0.375rem; vertical-align: text-bottom; }
+.final-line .dates-final-badge { margin-right: 0.25rem; vertical-align: text-bottom; }
+.dates-final-action { margin-left: auto; }
 .dates-grid .dates-grid-head { font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
 .dates-grid .dates-grid-name { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dates-grid-cell { text-align: center; }

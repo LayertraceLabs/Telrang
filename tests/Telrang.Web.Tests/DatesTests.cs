@@ -305,10 +305,10 @@ public class DatesTests
         Assert.EndsWith(",no,yes,no", ballots[2]);
 
         var results = Encoding.UTF8.GetString((await browser.GetByteArrayAsync($"/polls/{id}/results.csv"))[3..]).Split("\r\n");
-        Assert.Equal("Place,Date,Yes,Maybe,No", results[0]);
-        Assert.Equal("2,2026-11-03,1,0,1", results[1]);
-        Assert.Equal("1,2026-11-05 19:00,1,1,0", results[2]);
-        Assert.Equal("3,2026-11-07 18:30–21:00,0,0,2", results[3]);
+        Assert.Equal("Place,Date,Yes,Maybe,No,Final", results[0]); // DESIGN.md §35.1: Final is "yes" on a picked row
+        Assert.Equal("2,2026-11-03,1,0,1,", results[1]);
+        Assert.Equal("1,2026-11-05 19:00,1,1,0,", results[2]);
+        Assert.Equal("3,2026-11-07 18:30–21:00,0,0,2,", results[3]);
     }
 
     // ---- pages --------------------------------------------------------------------------------------

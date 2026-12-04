@@ -3,7 +3,8 @@
 @attribute [ExcludeFromInteractiveRouting]
 @* Static SSR: reads the voter cookies to decide CanSeeResults (after-vote mode). The owner's bar has the named forms
    "close" / "reopen" (DESIGN.md §24.3), posted back here with antiforgery, checked through PollAccessService.CanEdit on
-   the request and answered with post/redirect/get. *@
+   the request and answered with post/redirect/get. The named form "final" (DESIGN.md §35.1) picks, changes or clears a
+   final date: the list rows' buttons submit it by id; on an open poll a pick asks first ("Pick and close"). *@
 @inject IOptions<AppOptions> AppOptions
 @inject PollAccessService AccessService
 @inject PollService Polls
@@ -25,6 +26,7 @@ else if (access is { } a)
     <PollHead Access="a" />
     @* DESIGN.md §21.2: on the owner's view js/results-live.js swaps this element's children for the same element of a
        fresh fetch of this page whenever the stream says the poll changed. *@
+    <CascadingValue Value="finalView" IsFixed="true">
     <div data-live-results data-live-src="@(live ? $"p/{a.EncodedId}/results/live" : null)">
     <h1 class="text-break">@d.Title</h1>
     <p class="text-secondary">
@@ -80,7 +82,23 @@ else if (access is { } a)
         {
             <div class="alert alert-danger py-2" role="alert">@actionError</div>
         }
+        @if (finalView.CanPick)
+        {
+            <form id="@FinalDateView.FormId" method="post" action="@FormAction" @formname="@FinalForm" @onsubmit="FinalAsync" hidden>
+                <AntiforgeryToken />
+            </form>
+            @if (confirmPick is { } c)
+            {
+                <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 final-confirm" role="alert">
+                    <span class="me-auto">Final: <bdi>@FinalDateView.Text(c.Option, d.TimeZone)</bdi> · Picking closes the poll.</span>
+                    <button type="submit" form="@FinalDateView.FormId" name="@FinalDateView.CloseField" value="@FinalDateView.Value(c.Question.Key, c.Option.Key)"
+                            class="btn btn-sm btn-primary">Pick and close</button>
+                    <a class="btn btn-sm btn-outline-secondary" href="@FormAction" data-enhance-nav="false">Cancel</a>
+                </div>
+            }
+        }
     }
+    <FinalLine Definition="d" Picks="finals" EncodedId="@a.EncodedId" />
 
     <ChangeLog Log="changes" ZoneId="@zone" ShowCounts="a.CanSeeResults" />
     @if (!a.CanSeeResults)
@@ -173,6 +191,7 @@ else if (access is { } a)
         }
     }
     </div>
+    </CascadingValue>
     <ReportLink Access="a" />
     @if (live)
     {
@@ -191,6 +210,10 @@ else if (access is { } a)
     {
         <form method="post" action="@FormAction" @formname="@ReopenForm" @onsubmit="ReopenAsync" hidden></form>
     }
+    @if (!finalView.CanPick)
+    {
+        <form method="post" action="@FormAction" @formname="@FinalForm" @onsubmit="FinalAsync" hidden></form>
+    }
 }
 
 @code {
@@ -208,7 +231,7 @@ else if (access is { } a)
     /// <summary>The question whose free text <c>rows</c> pages (the owner's summary, DESIGN.md §34.3).</summary>
     [SupplyParameterFromQuery(Name = ResultsQuery.Texts)] public string? TextsKey { get; set; }
 
-    public const string CloseForm = "close", ReopenForm = "reopen";
+    public const string CloseForm = "close", ReopenForm = "reopen", FinalForm = "final";
 
     private PollAccess? access;
     private bool isPost;
@@ -230,6 +253,10 @@ else if (access is { } a)
             ? $"{PageHref}?{ResultsQuery.Texts}={paged.Question.Key}&{ResultsQuery.Rows}={paged.Window.Page}"
             : PageHref;
     private ChangeLogPage changes = ChangeLogPage.Empty;
+    private IReadOnlyList<FinalPick> finals = [];
+    private FinalDateView finalView = FinalDateView.None;
+    /// <summary>An open poll's pick waiting for "Pick and close" (DESIGN.md §35.1).</summary>
+    private FinalPick? confirmPick;
     private DateTimeOffset computedAt;
     private string zone = PollTime.Utc;
 
@@ -245,6 +272,9 @@ else if (access is { } a)
         var viewerZone = userId is null ? null : (await Users.GetUserAsync(Http.User))?.TimeZone;
         zone = PollTime.ViewerZone(viewerZone, access.Definition.TimeZone);
         changes = await Polls.ListChangesAsync(access, Http.RequestAborted);
+        finals = FinalDateView.Of(access.Definition, access.Poll.FinalJson);
+        finalView = new FinalDateView(FinalDates.Valid(access.Definition, FinalDates.Parse(access.Poll.FinalJson)),
+            canPick: access.CanEdit && !access.IsDisabled && access.Definition.Questions.Any(q => q.Type == PollType.Dates));
         if (!access.CanSeeResults) { Http.Response.StatusCode = StatusCodes.Status403Forbidden; return; }
         var computed = await ResultsService.ComputeAsync(access, Http.RequestAborted);
         BallotTable? table = null;
@@ -280,6 +310,50 @@ else if (access is { } a)
             <QuestionResults Definition="d" Result="result" Texts="TextsOf(q)" PageHref="@PageHref" />
         </section>
     };
+
+    /// <summary>
+    /// The "final" form (DESIGN.md §35.1): a pick (on an open poll: asks first), a confirmed pick that closes, or a clear. The
+    /// owner check is the request's, through CanEdit, and again in the service.
+    /// </summary>
+    private async Task FinalAsync()
+    {
+        if (access is null or { Unavailable: true }) return;
+        if (!access.CanEdit || Users.GetUserId(Http.User) is not { } userId)
+        {
+            Nav.NotFound();
+            return;
+        }
+        var form = await Http.Request.ReadFormAsync(Http.RequestAborted);
+        string? question, option = null;
+        var confirmed = false;
+        if (FinalDateView.TryRead(form[FinalDateView.CloseField], out var cq, out var co)) (question, option, confirmed) = (cq, co, true);
+        else if (FinalDateView.TryRead(form[FinalDateView.PickField], out var pq, out var po)) (question, option) = (pq, po);
+        else if (form[FinalDateView.ClearField].ToString() is { Length: > 0 } clear) question = clear;
+        else
+        {
+            actionError = PollService.FinalOptionMessage;
+            return;
+        }
+        var result = await Polls.SetFinalAsync(userId, access.EncodedId, question, option, confirmed, Http.RequestAborted);
+        switch (result.Status)
+        {
+            case FinalPickStatus.Ok:
+                Nav.NavigateTo(FormAction); // post/redirect/get
+                return;
+            case FinalPickStatus.WouldClose:
+                var q = access.Definition.Questions.First(x => x.Key == question);
+                confirmPick = new FinalPick(q, q.Options.First(o => o.Key == option));
+                return;
+            case FinalPickStatus.NotFound:
+                Nav.NotFound();
+                return;
+            case FinalPickStatus.Invalid:
+                actionError = result.Error ?? PollService.FinalOptionMessage;
+                return;
+            default:
+                throw new InvalidOperationException($"Unknown pick status {result.Status}.");
+        }
+    }
 
     private Task CloseAsync() => SetClosedAsync(true);
 

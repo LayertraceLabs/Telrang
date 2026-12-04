@@ -346,6 +346,11 @@ public class MigrationUpgradeTests
         var revised = await WithScope(app, sp => sp.GetRequiredService<BallotService>().SubmitDatesAsync(dates.Id, VisitorContext.ForUser(ids[m.NotifyEmail]),
             new DatesBallot(new Dictionary<string, Availability> { [dates.OptionKeys[0]] = Availability.Maybe }), null));
         Assert.True(revised.Succeeded, string.Join(", ", revised.Errors));
+        // DESIGN.md §35.1 (migration FinalDate): no upgraded poll has a final date; the owner can pick one and it is served.
+        Assert.Equal(0, await WithScope(app, sp => sp.GetRequiredService<ApplicationDbContext>().Polls.CountAsync(p => p.FinalJson != null || p.FinalSeq != 0)));
+        var pick = await WithScope(app, sp => sp.GetRequiredService<PollService>().SetFinalAsync(ids[dates.OwnerEmail], dates.Id, "q1", dates.OptionKeys[0], closeIfOpen: true));
+        Assert.Equal(FinalPickStatus.Ok, pick.Status);
+        Assert.Equal(HttpStatusCode.OK, (await app.CreateBrowser().GetAsync($"/p/{dates.Id}/final.ics?q=q1")).StatusCode);
         var fresh = await CreatePollAsync(app, ids[ranked.OwnerEmail], RankedDraft());
         Assert.True((await SubmitRankedAsync(app, fresh, new VisitorContext(null, "after-upgrade", null), new RankedBallot(["paris"], []))).Succeeded);
     }

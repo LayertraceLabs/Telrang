@@ -3,7 +3,8 @@
 @* Dates results (DESIGN.md §18.3): the best date(s), then the same three views as voting with read-only counts
    (list view: a stacked yes / maybe / no bar as inline SVG with width attributes; the CSP forbids style
    attributes). Best dates take the highlight like bar-fill-lead. The "Who can when" grid is DatesGridView, on the
-   ballots view (DESIGN.md §33). *@
+   ballots view (DESIGN.md §33). The final date (DESIGN.md §35.1) has its badge from DatesViews; on the owner's results page
+   each list row has "Pick final date" (the picked one "Clear"), submit buttons of the page's pick form (FinalDateView). *@
 
 @if (Best.Count > 0)
 {
@@ -17,7 +18,7 @@
     </p>
 }
 
-<DatesViews Options="Q.Options">
+<DatesViews Options="Q.Options" FinalKey="@finalKey">
     <Cell>
         @{
             var row = rows.GetValueOrDefault(context.Option.Key);
@@ -39,6 +40,19 @@
                     <rect class="dates-stack-maybe" x="@Pct(row.Yes)" y="0" width="@Pct(row.Maybe)" height="6" />
                 </svg>
                 <span class="small text-nowrap dates-result-numbers">@row.Yes yes@(Q.Maybe || row.Maybe > 0 ? $" · {row.Maybe} maybe" : "") · @row.No no</span>
+                @if (Final is { CanPick: true })
+                {
+                    @if (row.Key == finalKey)
+                    {
+                        <button type="submit" form="@FinalDateView.FormId" name="@FinalDateView.ClearField" value="@Q.Key"
+                                class="btn btn-sm btn-outline-secondary dates-final-action" data-final-clear>Clear<span class="visually-hidden"> final date</span></button>
+                    }
+                    else
+                    {
+                        <button type="submit" form="@FinalDateView.FormId" name="@FinalDateView.PickField" value="@FinalDateView.Value(Q.Key, row.Key)"
+                                class="btn btn-sm btn-outline-primary dates-final-action" data-final-pick="@row.Key">Pick final date<span class="visually-hidden">: @DatesFormat.LongLabel(context.Option)</span></button>
+                    }
+                }
             </div>
         }
         else
@@ -66,6 +80,11 @@
 
     private PollQuestion Q => Question ?? Definition.Questions[0];
     [Parameter, EditorRequired] public DatesResultSet Results { get; set; } = default!;
+
+    /// <summary>The poll's final dates and whether the viewer may pick (DESIGN.md §35.1), cascaded by the results page.</summary>
+    [CascadingParameter] public FinalDateView? Final { get; set; }
+
+    private string? finalKey;
     private Dictionary<string, DatesResultRow> rows = new(StringComparer.Ordinal);
     private List<DatesResultRow> Best = [];
 
@@ -73,6 +92,7 @@
     {
         rows = Results.Rows.ToDictionary(r => r.Key, StringComparer.Ordinal);
         Best = Results.Rows.Where(IsBest).ToList();
+        finalKey = Final?.KeyOf(Q.Key);
     }
 
     /// <summary>First place, once someone said yes or maybe to it (with no answers every date ties for first).</summary>

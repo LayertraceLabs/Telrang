@@ -1,0 +1,21 @@
+@* The final dates of a poll (DESIGN.md §35.1), one line each, for every viewer who can see the poll: on the vote page and the
+   results page. "Final: Thu 2026-11-05 19:00–21:00 · Europe/Amsterdam · Calendar file" (a whole day has no zone; a poll with
+   several questions names the question). Nothing without a pick. *@
+@foreach (var p in Picks)
+{
+    <p class="final-line mb-2" data-final-line="@p.Question.Key" @key="p.Question.Key">
+        <span class="badge dates-final-badge">Final</span>
+        @if (Definition.Questions.Count > 1)
+        {
+            <bdi>@BallotService.QuestionLabel(Definition, p.Question)</bdi>@(": ")
+        }
+        <span class="fw-semibold"><bdi>@FinalDateView.Text(p.Option, Definition.TimeZone)</bdi></span>
+        · <a href="@FinalDateView.IcsHref(EncodedId, p.Question.Key)" download data-enhance-nav="false">Calendar file</a>
+    </p>
+}
+
+@code {
+    [Parameter, EditorRequired] public PollDefinition Definition { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<FinalPick> Picks { get; set; } = [];
+    [Parameter, EditorRequired] public string EncodedId { get; set; } = "";
+}

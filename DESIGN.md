@@ -1605,6 +1605,9 @@ Finding IDs (AV-, R2-, R3-) refer to internal audit and pentest reports; each en
 - 2026-12-04 (0.4.1): final date for dates questions ("Pick and close", calendar file, one mail) and a second line
   with the time in the viewer's zone are decided (§35.1, §35.2). Conditional pages were redrawn as "Only if" rules on
   pages, groups and questions, set by ticking answers (§35.3, proposed).
+- 2026-12-04 (§35.1 implemented): the final date is mailed by the sweep, not at the pick, so "at most one an hour, the
+  last pick wins" holds without a queue of its own; the close mail carries it when it goes first. The pick is offered on
+  the list view's rows only, and an open poll's pick asks once before it closes the poll. Details in §35.1.
 
 ## 14. Phase 5 (approved 2026-10-25; 5a, 5b part 1 and 5b part 2 implemented)
 
@@ -3263,7 +3266,7 @@ both sets). Choices made on the way:
 Two features set aside in 0.4. "Voters see who can when" from the old list already exists: the ballots view with
 "Show ballots" (§33).
 
-### 35.1 Final date (decided 2026-12-04)
+### 35.1 Final date (decided 2026-12-04) [implemented]
 - The owner picks one option of a dates question as the **final date**, on the results page ("Pick final date" on each
   row, owner only). It is an outcome like closing, not a setting: §26 does not apply, it can be changed or cleared.
 - Stored on the poll, not in the definition: `Poll.FinalJson` (`{"q3": "2026-11-05-19-00"}`, question key → option
@@ -3283,6 +3286,38 @@ Two features set aside in 0.4. "Voters see who can when" from the old list alrea
   `IMailQueue`; at most one per poll per hour, the last pick wins). Clearing sends nothing.
 - `PollChangeNotifier.Changed` after the commit. Change log: "Final date picked: …" / "changed to …" / "cleared".
 - CSV results export gains a `Final` column for dates questions (`yes` on the picked row).
+
+**Implemented (2026-12-04): details the spec left open.** Migration `FinalDate` (both sets) adds `Poll.FinalJson`,
+`FinalSeq` (counts changes: the calendar file's `SEQUENCE`), `FinalMailDueAt` and `FinalMailedAt` (the mail below). Core:
+`FinalDates` (parse, store, `Valid` against a definition), `EventTimes` and `CalendarFile` (the writer).
+- **Picking.** "Pick final date" sits on each row of the list view only (the calendar and timeline cells stay counts); the
+  picked row has "Clear". The buttons submit one hidden named form `final` by its id (`form` attribute), the value carries
+  question and option key. On an open poll the pick renders the page again with one line "Final: … · Picking closes the
+  poll." and "Pick and close" / "Cancel"; `PollService.SetFinalAsync` refuses to close without that confirmation
+  (`WouldClose`). The pick and the close are one `DbWrites` transaction; closing deletes the drafts as a manual close does.
+  A disabled poll cannot be picked on (frozen like editing). Re-picking the same option on a closed poll changes nothing.
+- **Change log.** Final entries are written from the first pick, with or without ballots, and use the per-poll limit of
+  logged edits (10, then one per 6 minutes). Texts: "Final date picked: Thu 2026-11-05 19:00", "Final date changed to …",
+  "Final date cleared"; a poll with several questions names the question first, as option entries do. An edit that removes
+  the picked option (or its question) logs "Final date cleared" in the edit's transaction.
+- **Display.** The line is a "Final" badge, the long label and, for a timed option, the poll's zone, then a "Calendar file"
+  link; a poll with several questions names the question. The badge uses the base tint (`--av-primary-*`, as "Open"); the
+  highlight stays with the best date. In the views the badge sits beside the option in all three layouts (`DatesViews`
+  `FinalKey`), on the vote page too while a reopened poll is voted on.
+- **Calendar file.** Without `q` the poll's first pick. UID `<poll id>-<question key>@telrang`; `DTSTAMP` is the download
+  time; description and `URL` are the poll link, from the public URL when set, else the request's own address. A wall-clock
+  time the poll's zone skips moves forward to the first valid one, a repeated one is the first; an option on the edge of the
+  calendar (year 1 or 9999) has no file (404). File name `<title>-final.ics`. `/p/*` answers stay `no-store`.
+- **Mail.** Sent by the 5-minute sweep, not at the pick: a pick marks the poll (`FinalMailDueAt`); `NotifyFinalAsync` mails
+  the picks the poll holds then (the last pick wins) when nothing was mailed in the last hour, and a pick cleared meanwhile
+  sends nothing. The close mail, which runs first in a pass, carries the picks ("Final date: … / Calendar file: …") and
+  counts as their mailing. A pick that closes the poll is marked too, so when the close mail is held back by the once-a-day
+  rule (R2-POLLS-3) the "Final date" mail still goes. Recipients are those of the close mail (subscribers who may act with a
+  verified address and can see the results); the subscription exists only on polls whose results voters see, so a dates
+  poll with results for the owner only mails nothing. Mail type `FinalDate`: bulk like results-ready (no cooldown, 20 a day
+  per recipient, after account mail).
+- **CSV.** A simple dates poll's results CSV gains the column `Final` (`yes` on the picked row, else empty); the long table
+  of a structured poll gets one row `<question>,<option>,Final,yes`.
 
 ### 35.2 Times in the viewer's zone (decided 2026-12-04)
 - Dates options stay wall-clock times in the poll's zone, and every layout (calendar, list, timeline) stays laid out in

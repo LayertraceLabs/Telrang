@@ -61,6 +61,26 @@ public class Poll
     /// </summary>
     public DateTimeOffset? DisabledAt { get; set; }
 
+    /// <summary>
+    /// The final dates the owner picked (DESIGN.md §35.1): <c>{"q3": "2026-11-05-19-00"}</c>, question key → option key of a
+    /// dates question (<c>FinalDates</c>); null when none. An outcome like closing, not a setting: changed or cleared on the
+    /// results page, kept on reopen, pruned when an edit removes the option. Read through <c>FinalDates.Valid</c>.
+    /// </summary>
+    public string? FinalJson { get; set; }
+
+    /// <summary>Counts the changes of <see cref="FinalJson"/>: the calendar file's <c>SEQUENCE</c>, so a changed pick replaces the entry.</summary>
+    public int FinalSeq { get; set; }
+
+    /// <summary>
+    /// A pick waits for its "Final date" mail since then (DESIGN.md §35.1); null = nothing to mail. The sweep mails the picks the
+    /// poll holds at that time (the last pick wins), at most once an hour (<see cref="FinalMailedAt"/>); a close mail that
+    /// carries the picks clears it.
+    /// </summary>
+    public DateTimeOffset? FinalMailDueAt { get; set; }
+
+    /// <summary>When the picks were last mailed (a "Final date" mail, or a close mail that carried them).</summary>
+    public DateTimeOffset? FinalMailedAt { get; set; }
+
     public List<Ballot> Ballots { get; set; } = [];
     public List<InviteToken> InviteTokens { get; set; } = [];
     public List<PollChange> Changes { get; set; } = [];

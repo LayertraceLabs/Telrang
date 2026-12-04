@@ -47,7 +47,8 @@ public sealed class MailQueue(
     Security.EmailProtection emails,
     ILogger<MailQueue> logger) : IMailQueue
 {
-    /// <summary>Results-ready mails one recipient gets in 24 hours (R2-POLLS-3); further closes that day are not mailed.</summary>
+    /// <summary>Results-ready mails one recipient gets in 24 hours (R2-POLLS-3); further closes that day are not mailed. The same
+    /// for "Final date" mails, counted apart.</summary>
     public const int ResultsReadyDailyMax = 20;
 
     public async Task<MailEnqueueResult> TryEnqueueAsync(string to, string subject, string textBody, MailType type, string? htmlBody = null, CancellationToken ct = default)
@@ -71,7 +72,7 @@ public sealed class MailQueue(
         // so nobody can use up a person's quota for reset mails by requesting verification mails.
         if (type is not (MailType.Test or MailType.SecurityNotice))
         {
-            var results = type == MailType.ResultsReady;
+            var results = type is MailType.ResultsReady or MailType.FinalDate; // poll mail to subscribers (DESIGN.md §35.1)
             var cooldown = TimeSpan.FromMinutes(results ? 0 : mail.CooldownMinutes);
             var dailyMax = results ? ResultsReadyDailyMax : Math.Max(1, mail.DailyMax);
             var day = TimeSpan.FromDays(1);

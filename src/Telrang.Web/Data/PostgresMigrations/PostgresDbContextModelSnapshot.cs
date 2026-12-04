@@ -17,7 +17,7 @@ partial class PostgresDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261124180248_Reports";
+    public override string LastMigrationId => "20261204053202_FinalDate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -635,6 +635,18 @@ partial class PostgresDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset?>("DisabledAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("FinalJson")
+                    .HasColumnType("text");
+
+                b.Property<long?>("FinalMailDueAt")
+                    .HasColumnType("bigint");
+
+                b.Property<long?>("FinalMailedAt")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("FinalSeq")
+                    .HasColumnType("integer");
 
                 b.Property<string>("LookJson")
                     .HasMaxLength(1024)

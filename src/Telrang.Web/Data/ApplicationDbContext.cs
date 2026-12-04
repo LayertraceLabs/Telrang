@@ -129,6 +129,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(p => p.VoterMode).HasConversion<string>().HasMaxLength(20);
             e.Property(p => p.ClosedNotifiedAt).HasConversion(binaryTime);
             e.Property(p => p.LookJson).HasMaxLength(Features.Branding.ThemeLook.MaxJsonLength);
+            e.Property(p => p.FinalMailDueAt).HasConversion(binaryTime);
+            e.Property(p => p.FinalMailedAt).HasConversion(binaryTime);
         });
 
         builder.Entity<PollCreation>(e =>

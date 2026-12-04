@@ -48,6 +48,15 @@
             <text>Question @Quoted(OldLabel) renamed to @Quoted(Label)</text>
         }
         break;
+    case OptionChangeKind.FinalPicked:
+        <text>Final date picked: <bdi>@Label</bdi></text>
+        break;
+    case OptionChangeKind.FinalChanged:
+        <text>Final date changed to <bdi>@Label</bdi></text>
+        break;
+    case OptionChangeKind.FinalCleared:
+        <text>Final date cleared</text>
+        break;
     default:
         throw new ArgumentOutOfRangeException(nameof(Kind), Kind, null);
 }

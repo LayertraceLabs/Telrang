@@ -102,9 +102,9 @@ public class DateEditorTests
         Assert.StartsWith("Ann,,", ballots[1]);
         Assert.EndsWith(",no,yes,no,no,maybe", ballots[1]);
         var csv = Encoding.UTF8.GetString((await browser.GetByteArrayAsync($"/polls/{id}/results.csv"))[3..]).Split("\r\n");
-        Assert.Equal("Place,Date,Yes,Maybe,No", csv[0]);
-        Assert.Equal("2,0001-01-01 00:00,1,0,1", csv[2]);
-        Assert.Equal("1,9999-12-31 23:59,1,1,0", csv[5]);
+        Assert.Equal("Place,Date,Yes,Maybe,No,Final", csv[0]);
+        Assert.Equal("2,0001-01-01 00:00,1,0,1,", csv[2]);
+        Assert.Equal("1,9999-12-31 23:59,1,1,0,", csv[5]);
     }
 
     [Fact]
