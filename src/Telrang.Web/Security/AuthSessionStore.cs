@@ -121,6 +121,34 @@ public sealed class AuthSessionStore(
         await db.AuthSessions.Where(s => s.Id == hash).ExecuteDeleteAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Whether the session a request signed in with (<see cref="SessionIdOf"/>) is still live for <paramref name="userId"/>:
+    /// its row exists and has not expired, the account is not deleted, and the account's security stamp is still
+    /// <paramref name="stamp"/> (the ticket's). For work that outlives its request (the live results stream, DESIGN.md
+    /// §21.2): sign-out, "log out everywhere", <see cref="RevokeAllAsync"/> and a stamp change end it at the next check.
+    /// One lookup by primary key.
+    /// </summary>
+    public async Task<bool> IsLiveAsync(string? sessionId, string userId, string? stamp, CancellationToken ct = default)
+    {
+        if (sessionId is null || stamp is null) return false;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var row = await (from s in db.AuthSessions.AsNoTracking()
+                         where s.Id == sessionId && s.UserId == userId
+                         join u in db.Users on s.UserId equals u.Id
+                         select new { s.ExpiresAt, u.SecurityStamp, u.DeletedAt }).SingleOrDefaultAsync(ct);
+        // The expiry is compared in memory, as in RetrieveAsync (one rule for both providers).
+        return row is not null && row.ExpiresAt > time.GetUtcNow() && row.DeletedAt is null
+               && string.Equals(row.SecurityStamp, stamp, StringComparison.Ordinal);
+    }
+
+    private static readonly object SessionItem = new();
+
+    /// <summary>The id (key hash) of the session the request was authenticated with, or null (none, or not signed in).</summary>
+    public static string? SessionIdOf(HttpContext http) => http.Items.TryGetValue(SessionItem, out var id) ? id as string : null;
+
+    /// <summary>Set by <see cref="SessionCookieHandler"/> once the request's cookie has signed it in.</summary>
+    internal static void SetSessionId(HttpContext http, string id) => http.Items[SessionItem] = id;
+
     /// <summary>Ends every session of an account now (account blocks; stamp changes go through the user store).</summary>
     public async Task<int> RevokeAllAsync(string userId, CancellationToken ct = default)
     {
@@ -177,6 +205,18 @@ public sealed class SessionCookieHandler(IOptionsMonitor<CookieAuthenticationOpt
     private static readonly System.Reflection.FieldInfo SessionKey =
         typeof(CookieAuthenticationHandler).GetField("_sessionKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("CookieAuthenticationHandler has no _sessionKey field: check SessionCookieHandler against this ASP.NET Core version.");
+
+    /// <summary>
+    /// The stock authentication, and the session it found (its key's hash, never the key) for
+    /// <see cref="AuthSessionStore.SessionIdOf"/>.
+    /// </summary>
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var result = await base.HandleAuthenticateAsync();
+        if (result.Succeeded && SessionKey.GetValue(this) is string key && SecretTokens.TryHash(key, out var hash))
+            AuthSessionStore.SetSessionId(Context, hash);
+        return result;
+    }
 
     protected override async Task HandleSignInAsync(ClaimsPrincipal user, AuthenticationProperties? properties)
     {
