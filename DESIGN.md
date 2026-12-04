@@ -1615,6 +1615,10 @@ Finding IDs (AV-, R2-, R3-) refer to internal audit and pentest reports; each en
 - 2026-12-04 (§35.2 implemented): the viewer's-zone line shows per slot only when the slot reads differently there
   (wall time or day), compared by result rather than by zone id; the server and `js/dates.js` share the copy
   ("13:00–15:00 your time", "Poll time: X · your time: Y"). Details in §35.2.
+- 2026-12-04 (§35.3 implemented, Web): the server decides every page step, check and write with Core's one evaluator;
+  only rules that test a question on the item's own page are judged live in the browser (`js/show-if.js`, the rule and
+  earlier answers' scored facts as data attributes, hidden items disabled). Page numbers count the pages that apply. A
+  copy keeps its rules on draft-only keys. Details in §35.3, "Implemented (Web)".
 
 ## 14. Phase 5 (approved 2026-10-25; 5a, 5b part 1 and 5b part 2 implemented)
 
@@ -3354,7 +3358,7 @@ Implemented (2026-12-04): details the spec left open.
   `Intl.DateTimeFormat` in the browser's zone on load (the vote page through `vote.js`, the results page loads it as a
   module) and again after the owner's live results swap the content (`telrang:results-replaced` from `results-live.js`).
 
-### 35.3 Conditions: "Only if" (decided 2026-12-04)
+### 35.3 Conditions: "Only if" (decided 2026-12-04) [implemented]
 Aim: rules strong enough for a real form, set up without an expression language and without operator dropdowns or
 text boxes. The owner does not write a rule; they **tick the answers that lead here**.
 
@@ -3416,3 +3420,36 @@ text boxes. The owner does not write a rule; they **tick the answers that lead h
   `ShowTestsMax` (5), not yet admin settings. A test with options and a range is refused.
 - **Line.** `Conditions.Describe`: "Only if A is Yes and B is X or Y, or C is at least 2"; a ranked test reads like a choice
   test ("first choice" is not spelled out); an equal range reads "Guests is 3".
+
+**Implemented (Web, 2026-12-04): details the spec left open.**
+- **Answers for rules.** `ResponseAnswers.ForRules` turns the form's answers into `Answer`s; `Visible` and `DropHidden` wrap
+  `Conditions`. `BallotService` drops hidden answers (their free text with them) before every write and validates only the
+  shown questions, whatever posted them; the vote page checks and parses only shown questions, so a posted field of a hidden
+  question is neither an error nor stored.
+- **Page steps.** The indicator lists the pages that apply to the answers so far (and the one shown), numbered 1, 2, 3 in
+  that order, so numbers can shift as answers change. The shown page is the last (name, notify, Submit) when no later page
+  applies; Submit after an answer that makes a later page apply moves to that page instead. `?page=N` (the draft's Continue
+  link, an old link) to a page that does not apply shows the nearest page before it that does, else the first. Drafts and a
+  response opened for editing drop hidden answers as they load; Back keeps the valid answers of its page, then drops hidden ones.
+- **Same page.** An item is live when its rule tests at least one question on its own page: it is always rendered with
+  `data-show-if` (the rule as JSON: cases of tests `{q, o, not, lo, hi}`, bounds as invariant decimal strings) and its line (`data-show-line`). Every other rule is decided by the server and the item is not rendered
+  when it fails. Sources of a live rule that are not fields on the page go along in `data-show-facts` on the form: shown or
+  not, the type, and the scored parts of the answer (picked keys, Other, the number), never free text.
+  `js/show-if.js` (loaded by `js/vote.js` for `[data-show-root]`) walks the page's questions in order as `Conditions.Visible`
+  does, judges after the other modules have written their fields (input, change, click, keyup, pointerup, drop), compares
+  numbers exactly as decimals, and hides an item with `hidden` and a disabled fieldset, so its fields are not posted and
+  their `required` does not block. With JS the lines of live items are hidden; without JS everything renders, lines shown.
+- **Preview.** A rule that looks only at questions on the previewed page is live (the same module); one that looks at an
+  earlier page shows as its line, as the preview has no earlier answers.
+- **Editor.** "Add rule" opens the rows; the rule exists from the first tick. The question's name toggles it in or out of
+  the case (in, nothing ticked = answered); "is / is not" shows on a row that is in. Choice options and Other, ranked
+  options (first choice) are chips; a number gets From and To. Items a rule names get draft-only keys (`~q1`, `~o1`) that no
+  stored key can be. A test on a question that no longer comes before the item (moved or removed) stays as a row with its
+  error until removed. The outline shows the rule line under the item's label.
+- **Copies.** The questions and options a rule names get draft-only keys, the rules are rewritten to them; the rest have no
+  key, as before.
+- **Change log.** Kinds `RuleSet` ("Page “Diet” now only if Attending is Yes") and `RuleRemoved` ("Question “Notes” no longer
+  conditional"): one entry per page, group or question whose rule changed (compared by value), written after the first
+  ballot and capped with the rest; the item's key says page, group or question.
+- **Results.** Numbers unchanged. The rule line sits under the page, group and question headings and in the ballots view's
+  column headers. The CSV is unchanged (no rule text in its headers).
