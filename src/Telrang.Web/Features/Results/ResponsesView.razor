@@ -17,7 +17,12 @@ else
                     <th scope="col" class="ballots-sticky">Name</th>
                     @foreach (var q in Table.Questions)
                     {
-                        <th scope="col" class="ballots-name" @key="q.Key"><bdi>@BallotService.QuestionLabel(Definition, q)</bdi></th>
+                        <th scope="col" class="ballots-name" @key="q.Key"><bdi>@BallotService.QuestionLabel(Definition, q)</bdi>
+                            @foreach (var line in RuleLines(q))
+                            {
+                                <span class="d-block small text-secondary fw-normal show-if-line">@line</span>
+                            }
+                        </th>
                     }
                 </tr>
             </thead>
@@ -44,4 +49,16 @@ else
 
     /// <summary>The ballots view's address (<c>p/{id}/results?view=ballots</c>), for the pager.</summary>
     [Parameter, EditorRequired] public string BaseHref { get; set; } = "";
+
+    /// <summary>
+    /// DESIGN.md §35.3: the "Only if" lines a question's column carries: its page's, its group's and its own rule (an empty
+    /// cell may be a question the voter never reached).
+    /// </summary>
+    private IEnumerable<string> RuleLines(PollQuestion q)
+    {
+        var page = q.Page is { } pk ? Definition.Pages.FirstOrDefault(p => p.Key == pk)?.ShowIf : null;
+        var group = q.Group is { } gk ? Definition.Groups.FirstOrDefault(g => g.Key == gk)?.ShowIf : null;
+        foreach (var rule in new[] { page, group, q.ShowIf })
+            if (rule is { Cases.Count: > 0 }) yield return Conditions.Describe(rule, Definition);
+    }
 }

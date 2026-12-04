@@ -142,4 +142,53 @@ public class QuestionChangeLogTests
         });
         Assert.Empty(OptionChanges.Between(def, after));
     }
+
+    // ---- DESIGN.md §35.3: "Only if" rules ----
+
+    private static ShowIfDraft Rule(string question, params string[] options) =>
+        new() { Cases = [new ShowCaseDraft { Tests = [new ShowTestDraft { Question = question, Options = [.. options] }] }] };
+
+    [Fact]
+    public void A_rule_set_changed_or_removed_is_one_entry_naming_the_item()
+    {
+        var def = Three();
+        var set = Edited(def, d => d.Questions[2].ShowIf = Rule("q1", "pizza"));
+        var c = Assert.Single(OptionChanges.Between(def, set));
+        Assert.Equal((OptionChangeKind.RuleSet, "q3", "Only if Food? is Pizza", "q3", "Shirt size"), (c.Kind, c.Key, c.Label, c.QuestionKey, c.QuestionLabel));
+
+        var changed = Edited(set, d => d.Questions[2].ShowIf = Rule("q1", "pizza", "pasta"));
+        c = Assert.Single(OptionChanges.Between(set, changed));
+        Assert.Equal((OptionChangeKind.RuleSet, "Only if Food? is Pizza or Pasta"), (c.Kind, c.Label));
+
+        // Renaming an option the rule names is an option entry, not a rule change.
+        Assert.All(OptionChanges.Between(changed, Edited(changed, d => d.Questions[0].Options[0].Label = "Calzone")),
+            e => Assert.NotEqual(OptionChangeKind.RuleSet, e.Kind));
+        Assert.Empty(OptionChanges.Between(changed, Edited(changed, _ => { })));
+
+        var removed = Edited(changed, d => d.Questions[2].ShowIf = null);
+        c = Assert.Single(OptionChanges.Between(changed, removed));
+        Assert.Equal((OptionChangeKind.RuleRemoved, "q3", "", "Shirt size"), (c.Kind, c.Key, c.Label, c.QuestionLabel));
+    }
+
+    [Fact]
+    public void Page_and_group_rules_are_logged_too()
+    {
+        var def = Edited(Three(), d =>
+        {
+            d.Pages = [new PageDraft { Key = "a", Title = "One" }, new PageDraft { Key = "b", Title = "Two" }];
+            d.Groups = [new GroupDraft { Key = "g", Title = "Box" }];
+            d.Questions[0].Page = "a";
+            d.Questions[1].Page = "a";
+            d.Questions[1].Group = "g";
+            d.Questions[2].Page = "b";
+        });
+        var after = Edited(def, d =>
+        {
+            d.Pages[1].ShowIf = Rule("q1", "salad");
+            d.Groups[0].ShowIf = Rule("q1", "pasta");
+        });
+        Assert.Equal(
+            [(OptionChangeKind.RuleSet, "p2", "Two"), (OptionChangeKind.RuleSet, "g1", "Box")],
+            OptionChanges.Between(def, after).Select(c => (c.Kind, c.Key, c.QuestionLabel ?? "")));
+    }
 }

@@ -23,6 +23,13 @@ public enum OptionChangeKind
     FinalChanged,
     /// <summary>The final date was cleared, by the owner or by an edit that removed the option (label = the option's last label).</summary>
     FinalCleared,
+    /// <summary>
+    /// DESIGN.md §35.3: an edit gave a page, group or question an "Only if" rule or changed it (key and question key: the
+    /// item's, <c>p2</c>, <c>g1</c> or <c>q3</c>; label: the rule line; question label: the item's title or prompt).
+    /// </summary>
+    RuleSet,
+    /// <summary>An edit removed an item's rule (key, question key and question label as <see cref="RuleSet"/>; label empty).</summary>
+    RuleRemoved,
 }
 
 /// <param name="Key">The option's key (for a removal: the retired key, to count the ballots that answered it).</param>
@@ -49,7 +56,9 @@ public static class OptionChanges
     /// new title, old label the old one), the description (<see cref="OptionChangeKind.DescriptionChanged"/>, no text),
     /// then the questions (DESIGN.md §34.5): removed ones (old order), then per question of <paramref name="after"/> in its order:
     /// added, or renamed (prompt, same exemption) followed by its option changes (<see cref="Between(PollQuestion, PollQuestion)"/>,
-    /// each naming the question). Pages, groups, help, order and moves between pages are not logged. Title and description
+    /// each naming the question), then the "Only if" rules that were set, changed or removed (DESIGN.md §35.3: pages, then
+    /// groups, then questions, each in its order; an item new with the edit counts when it has a rule; a removed item does
+    /// not). Pages, groups, help, order and moves between pages are not logged. Title and description
     /// changes have the same case and whitespace exemption as labels; option keys of the poll-text entries are empty.
     /// </summary>
     public static IReadOnlyList<OptionChange> Between(PollDefinition before, PollDefinition after)
@@ -74,6 +83,16 @@ public static class OptionChanges
                 changes.Add(new OptionChange(OptionChangeKind.QuestionRenamed, q.Key, q.Prompt, was.Prompt) { QuestionKey = q.Key, QuestionLabel = q.Prompt });
             changes.AddRange(Between(was, q).Select(c => c with { QuestionKey = q.Key, QuestionLabel = q.Prompt }));
         }
+        void Rule(string key, string label, ShowIf? was, ShowIf? now)
+        {
+            if (Conditions.SameRule(was, now)) return;
+            var kind = now is { Cases.Count: > 0 } ? OptionChangeKind.RuleSet : OptionChangeKind.RuleRemoved;
+            var line = kind == OptionChangeKind.RuleSet ? Conditions.Describe(now, after) : "";
+            changes.Add(new OptionChange(kind, key, line) { QuestionKey = key, QuestionLabel = label });
+        }
+        foreach (var p in after.Pages) Rule(p.Key, p.Title, before.Pages.FirstOrDefault(x => x.Key == p.Key)?.ShowIf, p.ShowIf);
+        foreach (var g in after.Groups) Rule(g.Key, g.Title, before.Groups.FirstOrDefault(x => x.Key == g.Key)?.ShowIf, g.ShowIf);
+        foreach (var q in after.Questions) Rule(q.Key, q.Prompt, old.GetValueOrDefault(q.Key)?.ShowIf, q.ShowIf);
         return changes;
     }
 

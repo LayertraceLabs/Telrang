@@ -57,6 +57,12 @@
     case OptionChangeKind.FinalCleared:
         <text>Final date cleared</text>
         break;
+    case OptionChangeKind.RuleSet:
+        <text>@PollText.ItemWord(ItemKey) @Quoted(Question) now <bdi>@PollText.RuleTail(Label)</bdi></text>
+        break;
+    case OptionChangeKind.RuleRemoved:
+        <text>@PollText.ItemWord(ItemKey) @Quoted(Question) no longer conditional</text>
+        break;
     default:
         throw new ArgumentOutOfRangeException(nameof(Kind), Kind, null);
 }
@@ -66,8 +72,11 @@
     [Parameter, EditorRequired] public string Label { get; set; } = "";
     [Parameter] public string? OldLabel { get; set; }
 
-    /// <summary>The question an option entry is about, in a structured poll (null: none named).</summary>
+    /// <summary>The question an option entry is about, in a structured poll (null: none named); a rule entry's item title.</summary>
     [Parameter] public string? Question { get; set; }
+
+    /// <summary>A rule entry (DESIGN.md §35.3): the key of the page, group or question it is about.</summary>
+    [Parameter] public string? ItemKey { get; set; }
 
     /// <summary>Removed (an option or a question): the ballots that answered it, null to leave the count out (a viewer who
     /// cannot see the results, DESIGN.md §31). Earlier: how many entries were merged.</summary>

@@ -61,7 +61,9 @@ public static class PollText
     /// question first (<paramref name="question"/>: "Diet: “Pizza” removed"). Pages render it through <c>ChangeLine</c>, which
     /// isolates the labels.
     /// </summary>
-    public static string ChangeText(OptionChangeKind kind, string label, string? oldLabel, int? ballotCount, string? question = null)
+    /// <param name="itemKey">A rule entry (DESIGN.md §35.3): the page, group or question key (<c>p2</c>, <c>g1</c>, <c>q3</c>) it is about.</param>
+    public static string ChangeText(OptionChangeKind kind, string label, string? oldLabel, int? ballotCount, string? question = null,
+        string? itemKey = null)
     {
         var prefix = IsOptionChange(kind) && !string.IsNullOrEmpty(question) ? question + ": " : "";
         return prefix + (kind switch
@@ -80,9 +82,23 @@ public static class PollText
             OptionChangeKind.FinalPicked => $"Final date picked: {label}",
             OptionChangeKind.FinalChanged => $"Final date changed to {label}",
             OptionChangeKind.FinalCleared => "Final date cleared",
+            OptionChangeKind.RuleSet => $"{ItemWord(itemKey)} {Quoted(question)} now {RuleTail(label)}",
+            OptionChangeKind.RuleRemoved => $"{ItemWord(itemKey)} {Quoted(question)} no longer conditional",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         });
     }
+
+    /// <summary>What a rule entry is about, from its item key (DESIGN.md §34.2: pages <c>p1</c>…, groups <c>g1</c>…, questions <c>q1</c>…).</summary>
+    public static string ItemWord(string? itemKey) => itemKey is { Length: > 0 } k ? k[0] switch
+    {
+        'p' => "Page",
+        'g' => "Group",
+        _ => "Question",
+    } : "Question";
+
+    /// <summary>"only if …" for "Page “Diet” now only if …": the rule line (<c>Conditions.Describe</c>) without its capital.</summary>
+    public static string RuleTail(string line) =>
+        line.StartsWith("Only if", StringComparison.Ordinal) ? "only if" + line["Only if".Length..] : line;
 
     /// <summary>A question's text in quotes; a question without one (the poll title was the question) is "untitled".</summary>
     private static string Quoted(string? label) => string.IsNullOrEmpty(label) ? "untitled" : $"“{label}”";
@@ -93,7 +109,8 @@ public static class PollText
         OptionChangeKind.Added or OptionChangeKind.Removed or OptionChangeKind.Renamed or OptionChangeKind.DetailsChanged
             or OptionChangeKind.FinalPicked or OptionChangeKind.FinalChanged or OptionChangeKind.FinalCleared => true,
         OptionChangeKind.TitleChanged or OptionChangeKind.DescriptionChanged or OptionChangeKind.Earlier
-            or OptionChangeKind.QuestionAdded or OptionChangeKind.QuestionRemoved or OptionChangeKind.QuestionRenamed => false,
+            or OptionChangeKind.QuestionAdded or OptionChangeKind.QuestionRemoved or OptionChangeKind.QuestionRenamed
+            or OptionChangeKind.RuleSet or OptionChangeKind.RuleRemoved => false,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
