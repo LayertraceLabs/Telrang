@@ -13,6 +13,19 @@
 
 const OTHER = '_other';
 
+// White space as the server counts it (.NET char.IsWhiteSpace: string.Trim, IsNullOrWhiteSpace). Not JS's \s, which also
+// takes U+FEFF: text of only U+FEFF is an answer to the server, so it must be one here too.
+const WS = '\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+const TRIM = new RegExp(`^[${WS}]+|[${WS}]+$`, 'g');
+const netTrim = text => (text ?? '').replace(TRIM, '');
+
+// A whole number as .NET int.TryParse(NumberStyles.None) reads it (ranked positions, points): ASCII digits, at most int.MaxValue.
+const INT_MAX = 2147483647;
+const wholeNumber = text => /^[0-9]+$/.test(text) && Number(text) <= INT_MAX ? Number(text) : null;
+
+// The largest decimal (decimal.MaxValue): a longer number does not parse on the server and is no answer.
+const DECIMAL_MAX = '79228162514264337593543950335';
+
 /** Answered as Core's Answer.From counts it, per type, from the fields of one question. */
 function readAnswer(fieldset) {
   const type = fieldset.dataset.qType;
@@ -28,7 +41,8 @@ function readAnswer(fieldset) {
     }
   }
   const all = name => values.filter(([n]) => n === name).map(([, v]) => v);
-  const options = () => values.filter(([n]) => n.startsWith('o.')).map(([n, v]) => [n.slice(2), v.trim()]);
+  // Trimmed and cut as BallotForm reads them (12 characters for a position or points, 64 for a number).
+  const options = () => values.filter(([n]) => n.startsWith('o.')).map(([n, v]) => [n.slice(2), netTrim(v).slice(0, 12)]);
   switch (type) {
     case 'choice': {
       const picked = all('c').filter(v => v !== '' && v !== OTHER);
@@ -41,21 +55,26 @@ function readAnswer(fieldset) {
       const ranked = [];
       for (const [key, raw] of options()) {
         if (raw === '') continue;
-        if (!/^[0-9]+$/.test(raw) || Number(raw) < 1) return { a: false, p: [] };
-        ranked.push([Number(raw), key]);
+        const position = wholeNumber(raw);
+        if (position === null || position < 1) return { a: false, p: [] };
+        ranked.push([position, key]);
       }
       if (new Set(ranked.map(([p]) => p)).size !== ranked.length || ranked.some(([, k]) => banned.has(k))) return { a: false, p: [] };
       ranked.sort((x, y) => x[0] - y[0]);
       return { a: ranked.length > 0, p: ranked.map(([, k]) => k) };
     }
-    case 'points':
-      return { a: options().some(([, v]) => /^[0-9]+$/.test(v) && Number(v) > 0) };
+    case 'points': {
+      // BallotForm.ToPoints: one field that is no whole number makes no ballot at all.
+      const given = options().filter(([, v]) => v !== '');
+      if (given.some(([, v]) => wholeNumber(v) === null)) return { a: false };
+      return { a: given.some(([, v]) => wholeNumber(v) > 0) };
+    }
     case 'dates':
       return { a: options().some(([, v]) => v === 'yes' || v === 'maybe') };
     case 'text':
-      return { a: all('text').some(v => v.trim() !== '') };
+      return { a: all('text').some(v => netTrim(v) !== '') };
     case 'number': {
-      const raw = (all('number')[0] ?? '').trim();
+      const raw = netTrim(netTrim(all('number')[0] ?? '').slice(0, 64));
       const n = parseDecimal(raw);
       return n === null ? { a: false } : { a: true, n: raw };
     }
@@ -70,6 +89,8 @@ function parseDecimal(text) {
   if (!m || text.length > 64 || (m[2] === '' && (m[3] ?? '') === '')) return null;
   const int = m[2].replace(/^0+/, '');
   const frac = (m[3] ?? '').replace(/0+$/, '');
+  // Beyond decimal.MaxValue decimal.TryParse fails: no number (digits past 28 decimals are not rounded here; DESIGN §35.3).
+  if (int.length > DECIMAL_MAX.length || (int.length === DECIMAL_MAX.length && (int > DECIMAL_MAX || (int === DECIMAL_MAX && frac !== '')))) return null;
   return { neg: m[1] === '-' && (int !== '' || frac !== ''), int, frac };
 }
 
@@ -126,9 +147,12 @@ function setShown(el, shown) {
   el.disabled = !shown;
 }
 
-/** The line is for a browser without JS: an item judged here appears and disappears instead. */
+/**
+ * The line is for a browser without JS: an item judged here (its line marked "live" by the server) appears and disappears
+ * instead. A line marked "fixed" (the preview: a rule on an earlier page) stays, also inside a live group.
+ */
 function syncLines(root) {
-  for (const line of root.querySelectorAll('[data-show-line]')) line.hidden = !!line.closest('[data-show-if]')?.dataset.showIf;
+  for (const line of root.querySelectorAll('[data-show-line]')) line.hidden = line.dataset.showLine === 'live';
 }
 
 /** Walks the page's questions in order and shows or hides every item with a rule. */

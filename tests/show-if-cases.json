@@ -1,0 +1,2334 @@
+{
+ "$comment": "DESIGN.md \u00a735.3: one table for both evaluators. ShowIfParityTests (xUnit: BallotForm parsing, Conditions.Visible) and the e2e flow only-if (js/show-if.js in the browser) must both give `visible` for each case. All questions are on one page; rules are in the data-show-if format (PageRules.Json); fields are posted name/value pairs.",
+ "cases": [
+  {
+   "name": "choice: any of the ticks, one picked",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a",
+         "b"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "b"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "choice: none of the ticks picked",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a",
+         "b"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "c"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "checkboxes: one of several picks is ticked",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a",
+         "b"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "c"
+    ],
+    [
+     "q1.c",
+     "a"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "choice: unanswered fails a positive test",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a",
+         "b"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "not: another option picked",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ],
+        "not": true
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "b"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "not: the ticked option picked",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ],
+        "not": true
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "a"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "not: unanswered satisfies it",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ],
+        "not": true
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "other: picked",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "other": true
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "_other"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "_other"
+    ],
+    [
+     "q1.other",
+     "Halal"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "other: text without picking Other",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "other": true
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "_other"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.other",
+     "Halal"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "ranked: the first choice is ticked",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "ranked",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "b"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.b",
+     "1"
+    ],
+    [
+     "q1.o.a",
+     "2"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "ranked: the ticked option second",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "ranked",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "b"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.a",
+     "1"
+    ],
+    [
+     "q1.o.b",
+     "2"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "ranked: positions need not start at 1",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "ranked",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "b"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.a",
+     "7"
+    ],
+    [
+     "q1.o.b",
+     "3"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "ranked: a tie is no ballot",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "ranked",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.a",
+     "1"
+    ],
+    [
+     "q1.o.b",
+     "1"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "ranked: a position past int.MaxValue is no ballot",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "ranked",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.a",
+     "99999999999"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "ranked: a position is read as its first 12 characters",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "ranked",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.a",
+     "0000000000005"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "ranked: ranked and banned is no ballot",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "ranked",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.a",
+     "1"
+    ],
+    [
+     "q1.b.a",
+     "1"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "ranked: bans alone are no answer",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "ranked",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.b.a",
+     "1"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "number 1\u20135: '3'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "3"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number 1\u20135: '5'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "5"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number 1\u20135: '1'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "1"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number 1\u20135: '5.01'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "5.01"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "number 1\u20135: '0.99'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "0.99"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "number 1\u20135: ' 2 '",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     " 2 "
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number 1\u20135: '1,5'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "1,5"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "number 1\u20135: ''",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "number 1\u20135: 'abc'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "abc"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "number 1\u20135: '1e2'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "1e2"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "number 1\u20135: '+2'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "+2"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number 1\u20135: '.5'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     ".5"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "number 1\u20135: '4.'",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "4."
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number at least 2: 2.000",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "2"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "2.000"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number at most -1: -1.5",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "hi": "-1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "-1.5"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number answered: decimal.MaxValue",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "79228162514264337593543950335"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number answered: past decimal.MaxValue is no number",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "79228162514264337593543950336"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "number not 1\u20135: unanswered",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5",
+        "not": true
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number not 1\u20135: 7",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5",
+        "not": true
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "7"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "number not 1\u20135: 3",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "number"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "lo": "1",
+        "hi": "5",
+        "not": true
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.number",
+     "3"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "text answered",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "text"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.text",
+     "hello"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "text of spaces is no answer",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "text"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.text",
+     "   "
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "text of no-break spaces is no answer",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "text"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.text",
+     "\u00a0\u3000"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "text of U+FEFF is an answer (not white space to the server)",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "text"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.text",
+     "\ufeff"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "text of a zero-width space is an answer",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "text"
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.text",
+     "\u200b"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "points: some above 0",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "points",
+     "options": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.a",
+     "0"
+    ],
+    [
+     "q1.o.b",
+     "2"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "points: all 0",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "points",
+     "options": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.a",
+     "0"
+    ],
+    [
+     "q1.o.b",
+     "0"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "points: one field no whole number is no ballot",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "points",
+     "options": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.a",
+     "2"
+    ],
+    [
+     "q1.o.b",
+     "x"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "points: an empty field is skipped",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "points",
+     "options": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1"
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.o.a",
+     "2"
+    ],
+    [
+     "q1.o.b",
+     ""
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "hidden source: false with and without not",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q2",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q4",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q2",
+        "o": [
+         "a"
+        ],
+        "not": true
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "b"
+    ],
+    [
+     "q2.c",
+     "a"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "shown source: the same tests",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q2",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q4",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q2",
+        "o": [
+         "a"
+        ],
+        "not": true
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "a"
+    ],
+    [
+     "q2.c",
+     "a"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2",
+    "q3"
+   ]
+  },
+  {
+   "name": "shown source unanswered: not holds",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q2",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q4",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q2",
+        "o": [
+         "a"
+        ],
+        "not": true
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "a"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2",
+    "q4"
+   ]
+  },
+  {
+   "name": "chained: all three",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q2",
+        "o": [
+         "b"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "a"
+    ],
+    [
+     "q2.c",
+     "b"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2",
+    "q3"
+   ]
+  },
+  {
+   "name": "chained: the middle one hidden hides the last",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q2",
+        "o": [
+         "b"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "c"
+    ],
+    [
+     "q2.c",
+     "b"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "group then question: group hidden",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "group": "g1",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a",
+         "b"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "group": "g1"
+    },
+    {
+     "key": "q4",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q3"
+       }
+      ]
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": "g1",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "b"
+    ],
+    [
+     "q3.text",
+     "x"
+    ]
+   ],
+   "visible": [
+    "q1"
+   ]
+  },
+  {
+   "name": "group then question: group shown, own rule holds",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "group": "g1",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a",
+         "b"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "group": "g1"
+    },
+    {
+     "key": "q4",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q3"
+       }
+      ]
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": "g1",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "a"
+    ],
+    [
+     "q3.text",
+     "x"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2",
+    "q3",
+    "q4"
+   ]
+  },
+  {
+   "name": "group shown, own rule fails",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "group": "g1",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "b"
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "group": "g1"
+    }
+   ],
+   "groups": [
+    {
+     "key": "g1",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "a"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q3"
+   ]
+  },
+  {
+   "name": "cases: all tests of the first",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       },
+       {
+        "q": "q2",
+        "o": [
+         "a"
+        ]
+       }
+      ],
+      [
+       {
+        "q": "q1",
+        "o": [
+         "c"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "a"
+    ],
+    [
+     "q2.c",
+     "a"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2",
+    "q3"
+   ]
+  },
+  {
+   "name": "cases: one test of the first fails",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       },
+       {
+        "q": "q2",
+        "o": [
+         "a"
+        ]
+       }
+      ],
+      [
+       {
+        "q": "q1",
+        "o": [
+         "c"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "a"
+    ],
+    [
+     "q2.c",
+     "b"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2"
+   ]
+  },
+  {
+   "name": "cases: the second holds",
+   "questions": [
+    {
+     "key": "q1",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q2",
+     "type": "choice",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "key": "q3",
+     "type": "text",
+     "showIf": [
+      [
+       {
+        "q": "q1",
+        "o": [
+         "a"
+        ]
+       },
+       {
+        "q": "q2",
+        "o": [
+         "a"
+        ]
+       }
+      ],
+      [
+       {
+        "q": "q1",
+        "o": [
+         "c"
+        ]
+       }
+      ]
+     ]
+    }
+   ],
+   "fields": [
+    [
+     "q1.c",
+     "c"
+    ]
+   ],
+   "visible": [
+    "q1",
+    "q2",
+    "q3"
+   ]
+  }
+ ]
+}

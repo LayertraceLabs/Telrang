@@ -1619,6 +1619,9 @@ Finding IDs (AV-, R2-, R3-) refer to internal audit and pentest reports; each en
   only rules that test a question on the item's own page are judged live in the browser (`js/show-if.js`, the rule and
   earlier answers' scored facts as data attributes, hidden items disabled). Page numbers count the pages that apply. A
   copy keeps its rules on draft-only keys. Details in §35.3, "Implemented (Web)".
+- 2026-12-04 (§35.3 review): the browser reads answers as `BallotForm` does (.NET white space, the same cuts and number
+  limits), checked against Core by one shared table (`tests/show-if-cases.json`); draft-only keys are never reissued
+  while a rule names them; dead ticks get their own chip; change log labels are cut whole with "…".
 
 ## 14. Phase 5 (approved 2026-10-25; 5a, 5b part 1 and 5b part 2 implemented)
 
@@ -3438,18 +3441,39 @@ text boxes. The owner does not write a rule; they **tick the answers that lead h
   `js/show-if.js` (loaded by `js/vote.js` for `[data-show-root]`) walks the page's questions in order as `Conditions.Visible`
   does, judges after the other modules have written their fields (input, change, click, keyup, pointerup, drop), compares
   numbers exactly as decimals, and hides an item with `hidden` and a disabled fieldset, so its fields are not posted and
-  their `required` does not block. With JS the lines of live items are hidden; without JS everything renders, lines shown.
-- **Preview.** A rule that looks only at questions on the previewed page is live (the same module); one that looks at an
-  earlier page shows as its line, as the preview has no earlier answers.
+  their `required` does not block. With JS the lines of live items (`data-show-line="live"`) are hidden; a line of an item
+  the browser does not judge (`"fixed"`, the preview) stays, also inside a live group; without JS every line shows.
+- **What the browser receives.** For a live rule: the rule itself (question and option keys, bounds) and its line, which
+  names the prompts and option labels of the questions it tests, also of a question on a page this voter skipped; and, for
+  a tested question on an earlier page, whether it is shown and the scored parts of this voter's own answer in progress
+  (picked option keys, Other ticked, the number). Never free text (also not Other's text), aliases, other voters' answers
+  or counts.
+- **Reading answers in the browser.** `js/show-if.js` reads the fields as `BallotForm` does: trimmed by .NET's white space
+  (so text of only U+FEFF or a zero-width space is an answer to both; no-break spaces are not), positions and points cut to
+  12 characters and read as whole numbers up to `int.MaxValue` (one bad points field is no points answer; a tie, a
+  position below 1 or ranked-and-banned is no ranking), numbers cut to 64 characters and above `decimal.MaxValue` no number.
+  Left as they are, the server staying the judge: a number with more than 28 decimals (the server rounds it, the browser
+  compares the digits), and answers the browser counts but the page's own checks then refuse (a number outside the
+  question's range or decimals, points over the budget): the server shows the error, and the follow-up stays as the
+  browser showed it until the answer is fixed. `tests/show-if-cases.json` pins both evaluators to one table
+  (`ShowIfParityTests` through `BallotForm` and `Conditions.Visible`, the e2e flow `only-if` through the module).
+- **Preview.** A rule that looks only at questions on the previewed page is live (the same module, judged again after every
+  render of the preview, also when it moves to another page with live rules); one that looks at an earlier page shows as
+  its line, as the preview has no earlier answers.
 - **Editor.** "Add rule" opens the rows; the rule exists from the first tick. The question's name toggles it in or out of
   the case (in, nothing ticked = answered); "is / is not" shows on a row that is in. Choice options and Other, ranked
   options (first choice) are chips; a number gets From and To. Items a rule names get draft-only keys (`~q1`, `~o1`) that no
-  stored key can be. A test on a question that no longer comes before the item (moved or removed) stays as a row with its
-  error until removed. The outline shows the rule line under the item's label.
+  stored key can be, and never one a rule still names (a removed item's key is not handed to a new one). A test on a
+  question that no longer comes before the item (moved or removed) stays as a row with its error until removed; a tick
+  without a chip (a removed option, Other no longer offered) stays as a chip of its own ("Removed option") that unticks it.
+  A restored browser draft whose rule holds a null (case, test, question, option) is not restored, and Core reads such
+  input without throwing. The outline shows the rule line under the item's label.
 - **Copies.** The questions and options a rule names get draft-only keys, the rules are rewritten to them; the rest have no
   key, as before.
 - **Change log.** Kinds `RuleSet` ("Page “Diet” now only if Attending is Yes") and `RuleRemoved` ("Question “Notes” no longer
   conditional"): one entry per page, group or question whose rule changed (compared by value), written after the first
-  ballot and capped with the rest; the item's key says page, group or question.
+  ballot and capped with the rest; the item's key says page, group or question. A label longer than the column (200, a
+  long rule line) is cut between text elements and ends with "…" (a cut inside a surrogate pair made the save fail on
+  PostgreSQL), for every change log label.
 - **Results.** Numbers unchanged. The rule line sits under the page, group and question headings and in the ballots view's
   column headers. The CSV is unchanged (no rule text in its headers).

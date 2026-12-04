@@ -28,7 +28,7 @@ else
         }
         @if (Rule is not null)
         {
-            <div class="small text-secondary mb-2 show-if-line" data-show-line>@Rule.Line</div>
+            <div class="small text-secondary mb-2 show-if-line" data-show-line="@(Rule.Json is null ? "fixed" : "live")">@Rule.Line</div>
         }
         @if (!string.IsNullOrWhiteSpace(Question.HelpMarkdown))
         {
