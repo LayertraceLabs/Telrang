@@ -9,6 +9,7 @@ import * as vote from './vote.mjs';
 import * as votePages from './vote-pages.mjs';
 import * as structuredDates from './structured-dates.mjs';
 import * as structuredDraft from './structured-draft.mjs';
+import * as onlyIf from './only-if.mjs';
 import * as results from './results.mjs';
 import * as final from './final.mjs';
 import * as viewerZone from './viewer-zone.mjs';
@@ -21,4 +22,4 @@ import * as report from './report.mjs';
 import * as mail from './mail.mjs';
 
 // `when`: a flow that runs only in some setups (mail needs an SMTP server, scripts/npm-stack-test.sh).
-export const flows = [setup, home, editor, datesEditor, structuredEditor, share, vote, votePages, structuredDates, structuredDraft, results, final, viewerZone, edit, looks, theme, signin, admin, report, mail];
+export const flows = [setup, home, editor, datesEditor, structuredEditor, share, vote, votePages, structuredDates, structuredDraft, onlyIf, results, final, viewerZone, edit, looks, theme, signin, admin, report, mail];
