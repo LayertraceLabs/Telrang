@@ -381,6 +381,7 @@ app.MapAdminBackup();
 
 // Live results for the owner (DESIGN.md §21.2): server-sent events, owner only.
 app.MapLiveResults();
+app.MapFinalCalendar(); // /p/{id}/final.ics (DESIGN.md §35.1)
 
 // The setup/recovery key is logged once the server knows its addresses, so the line names the URL to open.
 app.Lifetime.ApplicationStarted.Register(() => ReverseProxy.OpenUnixSockets(app.Urls, app.Logger));

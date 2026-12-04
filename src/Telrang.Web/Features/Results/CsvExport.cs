@@ -165,7 +165,9 @@ public sealed class CsvExportService(IDbContextFactory<ApplicationDbContext> dbF
         var r = await results.ComputeAsync(a, ct);
         var def = a.Definition;
         var sb = new StringBuilder();
-        if (ResultsService.UsesResponseTable(def)) QuestionsTable(sb, def, r);
+        // DESIGN.md §35.1: the final date of a dates question is "yes" in its Final column (a measure in the long table).
+        var finals = FinalDates.Valid(def, FinalDates.Parse(a.Poll.FinalJson));
+        if (ResultsService.UsesResponseTable(def)) QuestionsTable(sb, def, r, finals);
         else if (r.Ranked is { } ranked)
         {
             Csv.Line(sb, ["Place", "Option", "Score", "FirstChoices", "Bans", "BanPercent"]);
@@ -177,9 +179,11 @@ public sealed class CsvExportService(IDbContextFactory<ApplicationDbContext> dbF
         }
         else if (r.Dates is { } dates)
         {
-            Csv.Line(sb, ["Place", "Date", "Yes", "Maybe", "No"]);
+            var final = finals.GetValueOrDefault(def.Questions[0].Key);
+            Csv.Line(sb, ["Place", "Date", "Yes", "Maybe", "No", "Final"]);
             foreach (var row in dates.Rows)
-                Csv.Line(sb, [Csv.Number(row.Place), Csv.Text(row.Label), Csv.Number(row.Yes), Csv.Number(row.Maybe), Csv.Number(row.No)]);
+                Csv.Line(sb, [Csv.Number(row.Place), Csv.Text(row.Label), Csv.Number(row.Yes), Csv.Number(row.Maybe), Csv.Number(row.No),
+                    row.Key == final ? "yes" : ""]);
         }
         else if (r.Points is { } points)
         {
@@ -201,7 +205,7 @@ public sealed class CsvExportService(IDbContextFactory<ApplicationDbContext> dbF
     /// The results CSV of a structured poll (or one choice, text or number question): one row per figure,
     /// <c>Question,Option,Measure,Value</c>, so every type fits one table. Counts only, never free text.
     /// </summary>
-    private static void QuestionsTable(StringBuilder sb, PollDefinition def, PollResults r)
+    private static void QuestionsTable(StringBuilder sb, PollDefinition def, PollResults r, IReadOnlyDictionary<string, string> finals)
     {
         Csv.Line(sb, ["Question", "Option", "Measure", "Value"]);
         foreach (var qr in r.Questions)
@@ -237,6 +241,7 @@ public sealed class CsvExportService(IDbContextFactory<ApplicationDbContext> dbF
                         Add(row.Label, "Yes", Csv.Number(row.Yes));
                         Add(row.Label, "Maybe", Csv.Number(row.Maybe));
                         Add(row.Label, "No", Csv.Number(row.No));
+                        if (finals.GetValueOrDefault(q.Key) == row.Key) Add(row.Label, "Final", "yes");
                     }
                     break;
                 case PollType.Choice:

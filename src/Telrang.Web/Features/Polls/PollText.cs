@@ -77,6 +77,9 @@ public static class PollText
             OptionChangeKind.QuestionRemoved => ballotCount is int n ? $"Question {Quoted(label)} removed (answered on {BallotsText(n)})" : $"Question {Quoted(label)} removed",
             OptionChangeKind.QuestionRenamed => string.IsNullOrEmpty(oldLabel) ? $"Question renamed to {Quoted(label)}"
                 : string.IsNullOrEmpty(label) ? $"Question {Quoted(oldLabel)} renamed to the poll title" : $"Question {Quoted(oldLabel)} renamed to {Quoted(label)}",
+            OptionChangeKind.FinalPicked => $"Final date picked: {label}",
+            OptionChangeKind.FinalChanged => $"Final date changed to {label}",
+            OptionChangeKind.FinalCleared => "Final date cleared",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         });
     }
@@ -87,7 +90,8 @@ public static class PollText
     /// <summary>An entry about an option of a question (the ones a structured poll names the question on).</summary>
     public static bool IsOptionChange(OptionChangeKind kind) => kind switch
     {
-        OptionChangeKind.Added or OptionChangeKind.Removed or OptionChangeKind.Renamed or OptionChangeKind.DetailsChanged => true,
+        OptionChangeKind.Added or OptionChangeKind.Removed or OptionChangeKind.Renamed or OptionChangeKind.DetailsChanged
+            or OptionChangeKind.FinalPicked or OptionChangeKind.FinalChanged or OptionChangeKind.FinalCleared => true,
         OptionChangeKind.TitleChanged or OptionChangeKind.DescriptionChanged or OptionChangeKind.Earlier
             or OptionChangeKind.QuestionAdded or OptionChangeKind.QuestionRemoved or OptionChangeKind.QuestionRenamed => false,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),

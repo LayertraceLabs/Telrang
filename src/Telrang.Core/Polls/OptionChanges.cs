@@ -17,6 +17,12 @@ public enum OptionChangeKind
     QuestionRemoved,
     /// <summary>A question's prompt changed (label = the new prompt, old label = the old one).</summary>
     QuestionRenamed,
+    /// <summary>DESIGN.md §35.1: the owner picked the final date of a dates question (label = the option's label).</summary>
+    FinalPicked,
+    /// <summary>The final date changed (label = the new option's label, old label = the earlier one's).</summary>
+    FinalChanged,
+    /// <summary>The final date was cleared, by the owner or by an edit that removed the option (label = the option's last label).</summary>
+    FinalCleared,
 }
 
 /// <param name="Key">The option's key (for a removal: the retired key, to count the ballots that answered it).</param>

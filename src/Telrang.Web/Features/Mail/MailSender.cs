@@ -77,18 +77,18 @@ public sealed class MailSender(
             var budget = mail.HourlyCap - sentLastHour;
             if (budget <= 0) return 0;
 
-            // Account and security mail (reset, confirmation, setup, notices) goes first; bulk results-ready mail gets what
+            // Account and security mail (reset, confirmation, setup, notices) goes first; bulk results-ready and final-date mail gets what
             // is left, and never the last quarter of the hourly cap, so a burst of closes cannot hold a reset link back
             // until it has expired (R2-POLLS-3).
             var due = await db.OutboxMessages
-                .Where(m => m.SentAt == null && m.DeadAt == null && m.SendAfter <= now && m.Type != MailType.ResultsReady)
+                .Where(m => m.SentAt == null && m.DeadAt == null && m.SendAfter <= now && m.Type != MailType.ResultsReady && m.Type != MailType.FinalDate)
                 .OrderBy(m => m.SendAfter)
                 .Take(budget)
                 .ToListAsync(ct);
             var bulkBudget = Math.Min(budget - due.Count, BulkCap(mail.HourlyCap) - sentLastHour);
             if (bulkBudget > 0)
                 due.AddRange(await db.OutboxMessages
-                    .Where(m => m.SentAt == null && m.DeadAt == null && m.SendAfter <= now && m.Type == MailType.ResultsReady)
+                    .Where(m => m.SentAt == null && m.DeadAt == null && m.SendAfter <= now && (m.Type == MailType.ResultsReady || m.Type == MailType.FinalDate))
                     .OrderBy(m => m.SendAfter)
                     .Take(bulkBudget)
                     .ToListAsync(ct));

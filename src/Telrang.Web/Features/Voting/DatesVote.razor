@@ -10,7 +10,7 @@
     {
         <input type="hidden" name="@Values.ShownName" value="@BallotForm.ViewValue(Values.View)" data-shown-view />
     }
-    <DatesViews Options="Question.Options" FormView="Values.View" Preview="Preview" ViewName="@Values.ViewName">
+    <DatesViews Options="Question.Options" FormView="Values.View" Preview="Preview" ViewName="@Values.ViewName" FinalKey="@Final?.KeyOf(Question.Key)">
         <Cell>
             <DatesCell Option="context.Option" View="context.View" Value="@Values.AnswerOf(context.Option.Key)"
                        AllowMaybe="Question.Maybe" Active="@(context.View == Values.View)" Preview="Preview" Prefix="@Values.Prefix" />
@@ -23,6 +23,9 @@
     [Parameter, EditorRequired] public BallotForm Values { get; set; } = default!;
     /// <summary>The home page example (DESIGN.md §23.2): no field names and a plain-button layout switch.</summary>
     [Parameter] public bool Preview { get; set; }
+
+    /// <summary>The poll's final dates (DESIGN.md §35.1), cascaded by the vote page.</summary>
+    [CascadingParameter] public FinalDateView? Final { get; set; }
 
     /// <summary>"3 yes · 1 maybe" for the submit bar (dates.js keeps it current).</summary>
     public static string Tally(PollQuestion q, BallotForm values)
