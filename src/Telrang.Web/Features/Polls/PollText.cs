@@ -103,6 +103,28 @@ public static class PollText
     /// <summary>A question's text in quotes; a question without one (the poll title was the question) is "untitled".</summary>
     private static string Quoted(string? label) => string.IsNullOrEmpty(label) ? "untitled" : $"“{label}”";
 
+    /// <summary>
+    /// <paramref name="text"/> in at most <paramref name="max"/> UTF-16 units: whole when it fits, else cut between text elements
+    /// (never inside a surrogate pair or a combined character, which a database's UTF-8 encoder may refuse) and ended with
+    /// "…", so a shortened label (a long rule line in the change log) reads as shortened.
+    /// </summary>
+    public static string Clip(string text, int max)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfLessThan(max, 1);
+        if (text.Length <= max) return text;
+        var budget = max - 1; // the ellipsis
+        var end = 0;
+        var e = System.Globalization.StringInfo.GetTextElementEnumerator(text);
+        while (e.MoveNext())
+        {
+            var next = e.ElementIndex + e.GetTextElement().Length;
+            if (next > budget) break;
+            end = next;
+        }
+        return text[..end].TrimEnd() + "…";
+    }
+
     /// <summary>An entry about an option of a question (the ones a structured poll names the question on).</summary>
     public static bool IsOptionChange(OptionChangeKind kind) => kind switch
     {

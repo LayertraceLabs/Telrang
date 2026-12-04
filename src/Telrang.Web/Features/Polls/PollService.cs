@@ -424,7 +424,7 @@ public sealed class PollService(
         else earlier.BallotCount = (earlier.BallotCount ?? 0) + oldest.Count;
     }
 
-    private static string Clip(string label) => label.Length <= PollChange.MaxLabelLength ? label : label[..PollChange.MaxLabelLength];
+    private static string Clip(string label) => PollText.Clip(label, PollChange.MaxLabelLength);
 
     /// <summary>The poll for the editor, with the ballots that answered each question and option (one parse per ballot, no lock).</summary>
     public async Task<PollEditModel?> GetForEditAsync(string userId, string encodedId, CancellationToken ct = default)
