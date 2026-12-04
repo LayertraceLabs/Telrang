@@ -128,6 +128,88 @@ internal static partial class UpgradeFixtures
             return Digest(await sp.GetRequiredService<ResultsService>().ComputeAsync(access));
         });
 
+    /// <summary>
+    /// Every question's results of a structured poll (DESIGN.md §34.3) in comparable words: per question how many reached
+    /// and answered it (<see cref="QuestionResult.AnsweredCount"/>), then its counts per type (no labels, no free text).
+    /// </summary>
+    public static List<string> QuestionDigest(PollResults r)
+    {
+        var lines = new List<string> { $"voters={r.VoterCount}" };
+        foreach (var q in r.Questions)
+        {
+            var key = q.Question.Key;
+            lines.Add(FormattableString.Invariant($"{key} {q.Question.Type} answered={q.AnsweredCount}"));
+            foreach (var row in q.Ranked?.Rows ?? [])
+                lines.Add(FormattableString.Invariant($"{key}.{row.Key} score={row.Score:R} first={row.FirstChoiceCount} bans={row.BanCount} ranks={string.Join(',', row.RankHistogram)}"));
+            foreach (var row in q.Points?.Rows ?? [])
+                lines.Add(FormattableString.Invariant($"{key}.{row.Key} total={row.Total} mean={row.Mean:R} supporters={row.SupporterCount} max={row.Max}"));
+            foreach (var row in q.Dates?.Rows ?? [])
+                lines.Add(FormattableString.Invariant($"{key}.{row.Key} yes={row.Yes} maybe={row.Maybe} no={row.No} place={row.Place}"));
+            if (q.Choice is { } c)
+            {
+                lines.Add(FormattableString.Invariant($"{key} respondents={c.RespondentCount} other={c.OtherCount}"));
+                foreach (var row in c.Rows) lines.Add(FormattableString.Invariant($"{key}.{row.Key} count={row.Count}"));
+            }
+            if (q.Number is { } n)
+                lines.Add(FormattableString.Invariant($"{key} count={n.Count} min={n.Min} max={n.Max} mean={n.Mean} median={n.Median}"));
+            if (q.Text is { } t) lines.Add(FormattableString.Invariant($"{key} texts={t.AnswerCount}"));
+        }
+        return lines;
+    }
+
+    public static async Task<List<string>> QuestionDigestAsync(AppFactory factory, string encodedId, string ownerId) =>
+        await WithScope(factory, async sp =>
+        {
+            var access = (await sp.GetRequiredService<PollAccessService>().GetAsync(encodedId, VisitorContext.ForUser(ownerId)))!;
+            return QuestionDigest(await sp.GetRequiredService<ResultsService>().ComputeAsync(access));
+        });
+
+    /// <summary>The "Only if" rules of a definition (DESIGN.md §35.3), pages, then groups, then questions, as their lines read.</summary>
+    public static List<FixtureRule> Rules(PollDefinition d) =>
+    [
+        .. d.Pages.Where(p => p.ShowIf is not null).Select(p => new FixtureRule("page " + p.Key, Conditions.Describe(p.ShowIf, d))),
+        .. d.Groups.Where(g => g.ShowIf is not null).Select(g => new FixtureRule("group " + g.Key, Conditions.Describe(g.ShowIf, d))),
+        .. d.Questions.Where(q => q.ShowIf is not null).Select(q => new FixtureRule("question " + q.Key, Conditions.Describe(q.ShowIf, d))),
+    ];
+
+    /// <summary>The rule lines a visitor reads on the results summary and the ballots view (DESIGN.md §35.3, "Results").</summary>
+    public static async Task CheckRuleLinesAsync(HttpClient client, string id, FixtureConditional conditional)
+    {
+        var votePage = await VotePageAsync(client, $"/p/{id}");
+        foreach (var line in conditional.VotePageLines) Assert.Contains(line, votePage);
+        foreach (var path in new[] { $"/p/{id}/results", $"/p/{id}/results?view=ballots" })
+        {
+            var page = await VotePageAsync(client, path);
+            foreach (var rule in conditional.Rules) Assert.Contains(rule.Line, page);
+        }
+    }
+
+    /// <summary>The final date as every viewer sees it (DESIGN.md §35.1): the "Final" line and its calendar file link on the
+    /// vote page and the results page.</summary>
+    public static async Task CheckFinalShownAsync(HttpClient client, string id, FixtureFinal final)
+    {
+        foreach (var path in new[] { $"/p/{id}", $"/p/{id}/results" })
+        {
+            var page = await VotePageAsync(client, path);
+            Assert.Contains($"data-final-line=\"{final.Question}\"", page);
+            Assert.Contains(final.Line, page);
+            Assert.Contains($"p/{id}/final.ics?q={final.Question}", page);
+        }
+    }
+
+    /// <summary>The lines of the calendar file that do not change with the download (no <c>DTSTAMP</c>).</summary>
+    public static async Task<List<string>> CalendarAsync(HttpClient client, string id, string question)
+    {
+        var response = await client.GetAsync($"/p/{id}/final.ics?q={question}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/calendar", response.Content.Headers.ContentType!.MediaType);
+        return (await response.Content.ReadAsStringAsync()).Split("\r\n")
+            .Where(l => l.StartsWith("UID:", StringComparison.Ordinal) || l.StartsWith("SEQUENCE:", StringComparison.Ordinal)
+                || l.StartsWith("DTSTART", StringComparison.Ordinal) || l.StartsWith("DTEND", StringComparison.Ordinal)
+                || l.StartsWith("SUMMARY:", StringComparison.Ordinal) || l.StartsWith("DESCRIPTION:", StringComparison.Ordinal))
+            .ToList();
+    }
+
     public static async Task<Dictionary<string, long>> CountsAsync(AppFactory factory) =>
         await WithScope(factory, async sp =>
         {
@@ -224,6 +306,12 @@ internal sealed class UpgradeManifest
 
     public required int SentMail { get; init; }
     public required Dictionary<string, long> RowCounts { get; init; }
+
+    /// <summary>Dates polls with a final date (DESIGN.md §35.1); fixtures from 0.4.1 on, null before.</summary>
+    public List<FixtureFinal>? Finals { get; init; }
+
+    /// <summary>The multi-page poll with "Only if" rules (DESIGN.md §35.3); fixtures from 0.4.1 on, null before.</summary>
+    public FixtureConditional? Conditional { get; init; }
 }
 
 internal sealed record FixtureAccount(string Id, string Email, string? DisplayName, bool Admin, string? AuthenticatorKey, List<string> RecoveryCodes);
@@ -238,6 +326,22 @@ internal sealed record ChangeEntry(string Kind, string Label, string? OldLabel, 
 internal sealed record FixtureInvite(string Poll, string Token, string? Alias, bool Used, string? ClaimedByEmail);
 
 internal sealed record FixtureCookieVoter(string Poll, string Cookie);
+
+/// <param name="Poll">The <see cref="FixturePoll.Name"/>.</param>
+/// <param name="Seq">The poll's <c>FinalSeq</c> (the calendar file's <c>SEQUENCE</c>).</param>
+/// <param name="Line">The final date as the "Final" line shows it (<c>FinalDateView.Text</c>).</param>
+/// <param name="Calendar">The calendar file's lines that do not change per download (<see cref="UpgradeFixtures.CalendarAsync"/>).</param>
+/// <param name="MailDueTo">The subscriber whose "Final date" mail was still due when the fixture was made (null: mailed).</param>
+internal sealed record FixtureFinal(string Poll, string Question, string Option, int Seq, string Line, List<string> Calendar, string? MailDueTo);
+
+/// <param name="Poll">The <see cref="FixturePoll.Name"/>.</param>
+/// <param name="Questions">The <see cref="UpgradeFixtures.QuestionDigest"/> computed when the fixture was made.</param>
+/// <param name="Rules">Every rule and its line (<see cref="UpgradeFixtures.Rules"/>).</param>
+/// <param name="VotePageLines">The rule lines on the first page of the vote form (rules on that page's own questions).</param>
+internal sealed record FixtureConditional(string Poll, List<string> Questions, List<FixtureRule> Rules, List<string> VotePageLines);
+
+/// <param name="Item">"page p2", "group g1", "question q2".</param>
+internal sealed record FixtureRule(string Item, string Line);
 
 /// <summary>
 /// Makes the upgrade fixture of the current code: runs only with <c>TELRANG_MAKE_UPGRADE_FIXTURE=&lt;version&gt;</c>
@@ -298,7 +402,7 @@ public class UpgradeFixtureGenerator
                 NotifyEmail = manifest.NotifyEmail, PendingAccountId = manifest.PendingAccountId, PendingInviteEmail = manifest.PendingInviteEmail,
                 SmtpPassword = manifest.SmtpPassword, AppDisplayName = manifest.AppDisplayName, Settings = manifest.Settings,
                 BlockedRanges = manifest.BlockedRanges, BrandingFiles = manifest.BrandingFiles, QueuedMailTo = manifest.QueuedMailTo,
-                SentMail = manifest.SentMail, RowCounts = manifest.RowCounts,
+                SentMail = manifest.SentMail, RowCounts = manifest.RowCounts, Finals = manifest.Finals, Conditional = manifest.Conditional,
             };
             await File.WriteAllTextAsync(Path.Combine(output, UpgradeFixtures.ManifestFile), JsonSerializer.Serialize(manifest, UpgradeFixtures.Json) + "\n");
         }
@@ -514,8 +618,109 @@ public class UpgradeFixtureGenerator
         Assert.True((await SubmitRankedAsync(app, closed, new VisitorContext(null, "fixture-anon-4", null), new RankedBallot(["pizza"], []))).Succeeded);
         Assert.True((await WithScope(app, sp => sp.GetRequiredService<PollService>().ChangeClosedAsync(voterId, closed, true))).Ok);
 
+        // Final dates (0.4.1, DESIGN.md §35.1), each with a subscriber to the close mail. "final": picked on the open poll
+        // ("Pick and close"), then changed on the closed poll; the close mail carried the pick. "final-due": closed and its
+        // close mail sent first, then picked: its "Final date" mail is still due.
+        var finalDraft = Dates("Dinner", "2030-04-06 19:00-21:00", "2030-04-05", "2030-04-07 18:00").Zone("Europe/Amsterdam").Results(ResultsVisibility.Open);
+        var final = await CreatePollAsync(app, ownerId, finalDraft);
+        var finalDue = await CreatePollAsync(app, ownerId, finalDraft.Titled("Board meeting"));
+        var finalKeys = (await WithScope(app, sp => sp.GetRequiredService<PollService>().GetForEditAsync(ownerId, final)))!.Definition.Questions[0].Options
+            .Select(o => o.Key).ToList();
+        Assert.Equal(["2030-04-05", "2030-04-06-19-00-21-00", "2030-04-07-18-00"], finalKeys);
+        foreach (var id in new[] { final, finalDue })
+        {
+            Assert.True((await WithScope(app, sp => sp.GetRequiredService<BallotService>().SubmitDatesAsync(id, VisitorContext.ForUser(plainId),
+                new DatesBallot(finalKeys.Zip(new[] { Availability.Yes, Availability.Yes, Availability.Maybe }).ToDictionary(x => x.First, x => x.Second)), null,
+                notifyOnClose: true))).Succeeded);
+            Assert.True((await WithScope(app, sp => sp.GetRequiredService<BallotService>().SubmitDatesAsync(id, VisitorContext.ForUser(voterId),
+                new DatesBallot(finalKeys.Zip(new[] { Availability.No, Availability.Yes, Availability.Yes }).ToDictionary(x => x.First, x => x.Second)), null))).Succeeded);
+        }
+        Task<FinalPickResult> Pick(string id, string option, bool close) =>
+            WithScope(app, sp => sp.GetRequiredService<PollService>().SetFinalAsync(ownerId, id, "q1", option, close));
+        Assert.Equal(FinalPickStatus.WouldClose, (await Pick(final, finalKeys[1], false)).Status);
+        var pickAndClose = await Pick(final, finalKeys[1], true);
+        Assert.True(pickAndClose is { Status: FinalPickStatus.Ok, Closed: true });
+        Assert.Equal(FinalPickStatus.Ok, (await Pick(final, finalKeys[2], true)).Status);
+        Assert.True((await WithScope(app, sp => sp.GetRequiredService<PollService>().ChangeClosedAsync(ownerId, finalDue, true))).Ok);
+        var sweep = app.Services.GetRequiredService<PollSweepService>();
+        Assert.Equal(2, await sweep.NotifyClosedAsync()); // one close mail each, to the subscriber
+        Assert.Equal(FinalPickStatus.Ok, (await Pick(finalDue, finalKeys[0], true)).Status);
+        var finalRows = await WithScope(app, sp => sp.GetRequiredService<ApplicationDbContext>().Polls.AsNoTracking()
+            .Where(p => p.FinalJson != null).Select(p => new { p.Id, p.FinalSeq, p.FinalMailDueAt, p.FinalMailedAt }).ToListAsync());
+        Assert.Equal(2, finalRows.Count);
+        var finalRow = finalRows.Single(r => Telrang.Core.Ids.PollId.Encode(r.Id) == final);
+        Assert.True(finalRow is { FinalSeq: 2, FinalMailDueAt: null, FinalMailedAt: not null });
+        var dueRow = finalRows.Single(r => Telrang.Core.Ids.PollId.Encode(r.Id) == finalDue);
+        Assert.True(dueRow is { FinalSeq: 1, FinalMailDueAt: not null, FinalMailedAt: null });
+        var finals = new List<FixtureFinal>();
+        foreach (var (name, id, option, seq, dueTo) in new[] { ("final", final, finalKeys[2], 2, (string?)null), ("final-due", finalDue, finalKeys[0], 1, "Plain.User@Example.com") })
+        {
+            var definition = (await WithScope(app, sp => sp.GetRequiredService<PollService>().GetForEditAsync(ownerId, id)))!.Definition;
+            var line = FinalDateView.Text(definition.Questions[0].Options.Single(o => o.Key == option), definition.TimeZone);
+            var entry = new FixtureFinal(name, "q1", option, seq, line, await UpgradeFixtures.CalendarAsync(app.CreateBrowser(), id, "q1"), dueTo);
+            await UpgradeFixtures.CheckFinalShownAsync(app.CreateBrowser(), id, entry);
+            Assert.Contains($"SEQUENCE:{seq}", entry.Calendar);
+            finals.Add(entry);
+        }
+
+        // "Only if" rules (0.4.1, DESIGN.md §35.3) on a page, a group and questions (one looking at its own page, one at an
+        // earlier page), responses along different paths (hidden answers posted too: dropped), then a rule added after the
+        // ballots (logged; the answers it now hides stay counted) and a response that takes it.
+        var conditional = await CreatePollAsync(app, ownerId, ConditionalDraft());
+        var paths = new (VisitorContext Who, string? Name, (string Key, QuestionAnswer Answer)[] Answers)[]
+        {
+            (new VisitorContext(null, "fixture-anon-5", null), "Path Yes", [
+                ("q1", new QuestionAnswer { Choice = new ChoiceBallot(["yes"]) }), ("q3", new QuestionAnswer { Number = new NumberBallot(2) }),
+                ("q4", new QuestionAnswer { Choice = new ChoiceBallot(["vegan"]) }), ("q5", new QuestionAnswer { Text = "Nuts" }),
+                ("q6", new QuestionAnswer { Ranked = new RankedBallot(["cake", "fruit"], []) })]),
+            (new VisitorContext(null, "fixture-anon-6", null), "Path No", [
+                ("q1", new QuestionAnswer { Choice = new ChoiceBallot(["no"]) }), ("q2", new QuestionAnswer { Text = "Away" }),
+                ("q6", new QuestionAnswer { Ranked = new RankedBallot(["fruit"], []) }), ("q7", new QuestionAnswer { Text = "Next time" })]),
+            (VisitorContext.ForUser(voterId), "Victor", [
+                ("q1", new QuestionAnswer { Choice = new ChoiceBallot(["yes"]) }), ("q3", new QuestionAnswer { Number = new NumberBallot(0) }),
+                ("q4", new QuestionAnswer { Choice = new ChoiceBallot([], Other: true), OtherText = "Halal" }), ("q7", new QuestionAnswer { Text = "Lovely" })]),
+            (new VisitorContext(null, "fixture-anon-7", null), null, [
+                ("q1", new QuestionAnswer { Choice = new ChoiceBallot(["yes"]) }), ("q2", new QuestionAnswer { Text = "Hidden reason" }),
+                ("q4", new QuestionAnswer { Choice = new ChoiceBallot(["fish"]) }), ("q5", new QuestionAnswer { Text = "Hidden allergy" })]),
+        };
+        foreach (var (who, name, answers) in paths)
+        {
+            var result = await WithScope(app, sp => sp.GetRequiredService<BallotService>().SubmitResponseAsync(conditional, who,
+                answers.ToDictionary(a => a.Key, a => a.Answer, StringComparer.Ordinal), name));
+            Assert.True(result.Succeeded, string.Join(" ", result.Errors));
+        }
+        var conditionalDraft = PollDraft.FromDefinition((await WithScope(app, sp => sp.GetRequiredService<PollService>().GetForEditAsync(ownerId, conditional)))!.Definition);
+        conditionalDraft.Questions.Single(q => q.Key == "q7").ShowIf = new ShowIfDraft
+        {
+            Cases =
+            [
+                new ShowCaseDraft { Tests = [new ShowTestDraft { Question = "q1", Options = ["no"] }] },
+                new ShowCaseDraft { Tests = [new ShowTestDraft { Question = "q4", Options = ["fish"] }, new ShowTestDraft { Question = "q6", Options = ["cake"] }] },
+            ],
+        };
+        var ruleEdit = await UpdatePollAsync(app, ownerId, conditional, conditionalDraft);
+        Assert.True(ruleEdit.Succeeded, string.Join(", ", ruleEdit.Errors));
+        Assert.True((await WithScope(app, sp => sp.GetRequiredService<BallotService>().SubmitResponseAsync(conditional, new VisitorContext(null, "fixture-anon-8", null),
+            new Dictionary<string, QuestionAnswer>(StringComparer.Ordinal)
+            {
+                ["q1"] = new() { Choice = new ChoiceBallot(["yes"]) }, ["q3"] = new() { Number = new NumberBallot(1) },
+                ["q4"] = new() { Choice = new ChoiceBallot(["fish"]) }, ["q5"] = new() { Text = "None" },
+                ["q6"] = new() { Ranked = new RankedBallot(["cake"], []) }, ["q7"] = new() { Text = "Fish and cake" },
+            }, "Path Fish"))).Succeeded);
+        var conditionalDef = (await WithScope(app, sp => sp.GetRequiredService<PollService>().GetForEditAsync(ownerId, conditional)))!.Definition;
+        var questionDigest = await UpgradeFixtures.QuestionDigestAsync(app, conditional, ownerId);
+        Assert.Contains("q2 Text answered=1", questionDigest); // the hidden reason was dropped
+        Assert.Contains("q5 Text answered=2", questionDigest); // the hidden allergy too
+        Assert.Contains("q7 Text answered=3", questionDigest); // "Lovely" now hidden by the new rule, still counted
+        var conditionalFixture = new FixtureConditional("conditional", questionDigest, UpgradeFixtures.Rules(conditionalDef),
+            ["Only if Coming? is No", "Only if Coming? is Yes"]);
+        Assert.Equal(5, conditionalFixture.Rules.Count); // the page, the group, three questions
+        await UpgradeFixtures.CheckRuleLinesAsync(app.CreateBrowser(), conditional, conditionalFixture);
+
         foreach (var (name, id, owner, ownerEmail) in new[] { ("ranked", ranked, ownerId, "owner@example.com"), ("points", points, ownerId, "owner@example.com"),
-                     ("dates", dates, ownerId, "owner@example.com"), ("closed", closed, voterId, "voter@example.com") })
+                     ("dates", dates, ownerId, "owner@example.com"), ("closed", closed, voterId, "voter@example.com"),
+                     ("final", final, ownerId, "owner@example.com"), ("final-due", finalDue, ownerId, "owner@example.com"),
+                     ("conditional", conditional, ownerId, "owner@example.com") })
         {
             var poll = await WithScope(app, async sp => (await sp.GetRequiredService<PollAccessService>().GetAsync(id, VisitorContext.ForUser(owner)))!);
             polls.Add(new FixturePoll(name, id, poll.Poll.Type.ToString(), ownerEmail, poll.Poll.Title, poll.Poll.VoterMode.ToString(), poll.IsClosed,
@@ -524,6 +729,9 @@ public class UpgradeFixtureGenerator
         }
         Assert.NotEmpty(polls[0].Changes);
         Assert.True(polls[3].Closed);
+        Assert.True(polls[4].Closed && polls[5].Closed);
+        Assert.Contains(polls[4].Changes, c => c.Kind == nameof(OptionChangeKind.FinalChanged));
+        Assert.Contains(polls[6].Changes, c => c.Kind == nameof(OptionChangeKind.RuleSet));
 
         // Mail: what is queued so far is sent; two more stay queued.
         await WithScope(app, async sp =>
@@ -555,7 +763,50 @@ public class UpgradeFixtureGenerator
             NotifyEmail = "voter@example.com", PendingAccountId = pendingId, PendingInviteEmail = "invitee@example.com",
             SmtpPassword = smtpPassword, AppDisplayName = settings[SettingKeys.DisplayName], Settings = settings,
             BlockedRanges = ["203.0.113.0/24", "198.51.100.0/24"], BrandingFiles = ["logo"], QueuedMailTo = queued, SentMail = sent,
-            RowCounts = counts,
+            RowCounts = counts, Finals = finals, Conditional = conditionalFixture,
         };
     }
+
+    private static ShowIfDraft If(string question, params string[] options) =>
+        new() { Cases = [new ShowCaseDraft { Tests = [new ShowTestDraft { Question = question, Options = [.. options] }] }] };
+
+    private static List<OptionDraft> Labelled(params (string Key, string Label)[] o) => o.Select(x => new OptionDraft { Key = x.Key, Label = x.Label }).ToList();
+
+    /// <summary>
+    /// Three pages (keys q1…q7 once stored). "Attending": Coming? (Yes/No, required), Why not? (text, only if No: its own
+    /// page), a group "Company" only if Yes (its own page) holding Guests (number). "Diet", only if Yes: Food (required,
+    /// Vegan/Fish, Other), Allergies (text, only if Guests is at least 1: an earlier page). "Last": Dessert (ranked),
+    /// Anything else (text; its rule comes with an edit after the first ballots). Rules name draft keys.
+    /// </summary>
+    private static PollDraft ConditionalDraft() => new()
+    {
+        Title = "Garden party",
+        ResultsVisibility = ResultsVisibility.Open,
+        ShowBallots = true,
+        Pages =
+        [
+            new PageDraft { Key = "a", Title = "Attending" },
+            new PageDraft { Key = "b", Title = "Diet", ShowIf = If("~q1", "~y") },
+            new PageDraft { Key = "c", Title = "Last" },
+        ],
+        Groups = [new GroupDraft { Key = "g", Title = "Company", ShowIf = If("~q1", "~y") }],
+        Questions =
+        [
+            new QuestionDraft { Key = "~q1", Prompt = "Coming?", Type = PollType.Choice, Required = true, Page = "a", Options = Labelled(("~y", "Yes"), ("~n", "No")) },
+            new QuestionDraft { Key = "~q2", Prompt = "Why not?", Type = PollType.Text, Page = "a", ShowIf = If("~q1", "~n") },
+            new QuestionDraft { Key = "~q3", Prompt = "Guests", Type = PollType.Number, Page = "a", Group = "g", Min = 0, Max = 5 },
+            new QuestionDraft
+            {
+                Key = "~q4", Prompt = "Food", Type = PollType.Choice, Required = true, AllowOther = true, Page = "b",
+                Options = Labelled(("~v", "Vegan"), ("~f", "Fish")),
+            },
+            new QuestionDraft
+            {
+                Key = "~q5", Prompt = "Allergies", Type = PollType.Text, Page = "b",
+                ShowIf = new ShowIfDraft { Cases = [new ShowCaseDraft { Tests = [new ShowTestDraft { Question = "~q3", Min = 1 }] }] },
+            },
+            new QuestionDraft { Key = "~q6", Prompt = "Dessert", Type = PollType.Ranked, Page = "c", Options = Labelled(("~c", "Cake"), ("~r", "Fruit")) },
+            new QuestionDraft { Key = "~q7", Prompt = "Anything else", Type = PollType.Text, Page = "c" },
+        ],
+    };
 }
