@@ -467,8 +467,8 @@ public sealed class PollService(
     /// "Copy" (DESIGN.md §20.2): the form model of one of the caller's polls, for a new poll. Everything the definition
     /// holds is copied (title, description, settings, options); the close date only while it is still ahead and within
     /// the caller's max duration from now. Ballots, invite links, aliases and the closed state are not part of a
-    /// definition, so they never come along; neither do option keys. The change log stays with the poll. Null when not found,
-    /// not the caller's, or disabled by an admin.
+    /// definition, so they never come along; neither do question and option keys ("Only if" rules are kept, on draft-only
+    /// keys). The change log stays with the poll. Null when not found, not the caller's, or disabled by an admin.
     /// </summary>
     public async Task<PollDraft?> GetCopyAsync(string userId, string encodedId, CancellationToken ct = default) =>
         (await GetCopyWithLookAsync(userId, encodedId, ct))?.Draft;
@@ -482,9 +482,9 @@ public sealed class PollService(
         // A disabled poll is not copied either (DESIGN.md §34.8): a copy would put the same content back under a new id.
         if (a is null || !a.CanEdit || a.IsDisabled) return null;
         var draft = PollDraft.FromDefinition(a.Definition);
-        // A copy is a new poll: its questions and options get their own keys (DESIGN.md §26, §34.2).
-        foreach (var q in draft.Questions) q.Key = null;
-        foreach (var o in draft.Questions.SelectMany(q => q.Options)) o.Key = null;
+        // A copy is a new poll: its questions and options get their own keys (DESIGN.md §26, §34.2); those a copied
+        // "Only if" rule names get draft-only ones it is rewritten to (§35.3).
+        RuleDrafts.Rekey(draft);
         if (draft.ClosesOn is { } day)
         {
             var now = time.GetUtcNow();

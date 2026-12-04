@@ -1,0 +1,35 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@* The editor preview's "Only if" rules (DESIGN.md §35.3): after every render of the preview, js/show-if.js judges the
+   rules of the page shown again, in the [data-show-root] around this marker. The same module the vote page loads. A
+   module that fails (DESIGN.md §23.1) leaves every item shown with its line. *@
+<span hidden @ref="marker"></span>
+
+@code {
+    private ElementReference marker;
+    private IJSObjectReference? module;
+    private bool failed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (failed || !RendererInfo.IsInteractive) return;
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/show-if.js");
+            await module.InvokeVoidAsync("refreshFrom", marker);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException)
+        {
+            failed = true;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null) return;
+        try { await module.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+}

@@ -96,6 +96,9 @@ public sealed partial class PollEditor : IAsyncDisposable
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> keys = new();
     private object KeyOf(object o) => keys.GetValue(o, _ => new object());
 
+    /// <summary>The key of an item's "Only if" control: a sibling of its question editor, so not the same key.</summary>
+    private (object, string) RuleKeyOf(object o) => (KeyOf(o), "only-if");
+
     /// <summary>Fold-all state of the editor's option help (DESIGN.md §23.4).</summary>
     private readonly Telrang.Web.Components.Layout.HelpState help = new(Telrang.Web.Components.Layout.HelpState.Editor);
 
@@ -288,12 +291,26 @@ public sealed partial class PollEditor : IAsyncDisposable
             (key?.Length ?? 0) <= ShortTextMax && Within(title, l.TitleMax) && Within(description, l.DescriptionMax);
         if (!d.Pages.All(p => p is not null && Layout(p.Key, p.Title, p.Description, limits))) return false;
         if (!d.Groups.All(g => g is not null && Layout(g.Key, g.Title, g.Description, limits))) return false;
-        return d.Questions.All(q => q is not null && q.Options is not null && q.Options.Count <= limits.OptionsMax
+        if (!d.Pages.All(p => RuleFits(p.ShowIf, limits)) || !d.Groups.All(g => RuleFits(g.ShowIf, limits))) return false;
+        return d.Questions.All(q => q is not null && q.Options is not null && q.Options.Count <= limits.OptionsMax && RuleFits(q.ShowIf, limits)
                                     && Within(q.Prompt, limits.PromptMax) && Within(q.Help, limits.HelpMax)
                                     && Within(q.Unit, Telrang.Core.Polls.PollRules.UnitMax)
                                     && (q.Key?.Length ?? 0) <= ShortTextMax && (q.Page?.Length ?? 0) <= ShortTextMax && (q.Group?.Length ?? 0) <= ShortTextMax
                                     && q.Options.All(o => o is not null && Within(o.Label, limits.OptionLabelMax)
                                                           && Within(o.Description, limits.OptionDescriptionMax)));
+    }
+
+    /// <summary>
+    /// An "Only if" rule of a restored draft (DESIGN.md §35.3) within what the form can make, with the margin texts get: cases,
+    /// tests per case and ticked options at most twice their limits, keys short.
+    /// </summary>
+    private static bool RuleFits(ShowIfDraft? rule, PollLimits limits)
+    {
+        if (rule is null) return true;
+        if (rule.Cases is null || rule.Cases.Count > 2 * limits.ShowCasesMax) return false;
+        return rule.Cases.All(c => c?.Tests is not null && c.Tests.Count <= 2 * limits.ShowTestsMax
+            && c.Tests.All(t => t is not null && (t.Question?.Length ?? 0) <= ShortTextMax && t.Options is not null
+                                && t.Options.Count <= limits.OptionsMax + 1 && t.Options.All(o => (o?.Length ?? 0) <= ShortTextMax)));
     }
 
     /// <summary>Call after a successful save: the current form becomes the baseline and the browser draft is dropped.</summary>
@@ -336,12 +353,24 @@ public sealed partial class PollEditor : IAsyncDisposable
     {
         ClampTexts(draft, Polls.CurrentLimits);
         ctx.Touched.Add(field);
+        TouchRules();
         Validate();
         await Validated.InvokeAsync(Result);
         await SaveDraftAsync();
     }
 
     private Task Changed(string field) => ChangedAsync(field);
+
+    /// <summary>
+    /// Every "Only if" rule shows its errors from the change it was made in on (DESIGN.md §35.3): moving, removing or renaming
+    /// what a rule looks at elsewhere in the form leaves the rule visibly in error, never quietly changed.
+    /// </summary>
+    private void TouchRules()
+    {
+        for (var i = 0; i < draft.Pages.Count; i++) if (draft.Pages[i]?.ShowIf is not null) ctx.Touched.Add($"pages[{i}].showIf");
+        for (var i = 0; i < draft.Groups.Count; i++) if (draft.Groups[i]?.ShowIf is not null) ctx.Touched.Add($"groups[{i}].showIf");
+        for (var i = 0; i < draft.Questions.Count; i++) if (draft.Questions[i]?.ShowIf is not null) ctx.Touched.Add($"questions[{i}].showIf");
+    }
 
     /// <summary>How far past its limit a text may be kept while the author shortens it: the margin <see cref="DraftFits"/> allows.</summary>
     public const int TextMargin = 2;
@@ -540,9 +569,17 @@ public sealed partial class PollEditor : IAsyncDisposable
     private IEnumerable<string> Unplaced(bool simple)
     {
         var shownQuestion = simple ? 0 : tab == EditorTab.Questions && selected is QuestionDraft q ? DraftOutline.IndexOf(draft, q) : -1;
+        // The "Only if" control of the item shown lists its own errors (ShowIfEditor).
+        var shownRule = simple || tab != EditorTab.Questions ? null : selected switch
+        {
+            PageDraft p => $"pages[{draft.Pages.IndexOf(p)}].showIf",
+            GroupDraft g => $"groups[{draft.Groups.IndexOf(g)}].showIf",
+            _ => null,
+        };
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var e in Result.Errors.Where(e => ctx.Visible(e) && !claimed.Contains(e.Field)))
         {
+            if (shownRule is not null && (e.Field == shownRule || e.Field.StartsWith(shownRule + ".", StringComparison.Ordinal))) continue;
             string text;
             if (ItemPath().Match(e.Field) is { Success: true } m)
             {

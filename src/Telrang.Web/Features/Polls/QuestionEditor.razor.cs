@@ -104,6 +104,9 @@ public sealed partial class QuestionEditor : IAsyncDisposable
 
     private Task Changed(string field) => Editor.Changed.InvokeAsync(field);
 
+    /// <summary>An error of the question's "Only if" rule: the structured editor's ShowIfEditor shows it (DESIGN.md §35.3).</summary>
+    private bool IsRule(string field) => field == Q + ".showIf" || field.StartsWith(Q + ".showIf.", StringComparison.Ordinal);
+
     // ---- errors (the form's, by field path) ----
 
     /// <summary>The visible messages of one field; the field counts as placed (not repeated at the end of the question).</summary>

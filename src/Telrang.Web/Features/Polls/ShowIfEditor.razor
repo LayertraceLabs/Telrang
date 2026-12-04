@@ -1,0 +1,334 @@
+@using System.Globalization
+@* The "Only if" control of the selected page, group or question in the structured editor (DESIGN.md §35.3). The owner ticks
+   the answers that lead here: each question the rule may look at is a row (its name toggles it in or out of the case);
+   a choice or ranked question's options (and Other) are chips, a number question has From and To, any question in the
+   case with nothing ticked means "answered"; "is / is not" per row; Add case for "either". No operator lists, no rule
+   text. Errors come from the validator by field path ({item}.showIf…) and show where they belong; a test on a question
+   that is no longer before the item stays as a row with its error until it is changed or removed. *@
+
+@{ shown.Clear(); var rule = RuleDrafts.RuleOf(Item); var candidates = RuleDrafts.Candidates(Draft, Item); }
+@if (candidates.Count > 0 || rule is not null)
+{
+    <section class="editor-only-if option-field mb-3" aria-labelledby="@Id("label")">
+        <span class="form-label fs-6 mb-1" id="@Id("label")">Only if</span>
+        <OptionHelp Label="Only if">
+            <p>The item shows only when the answers before it match. Tick the answers that lead here: several ticks in one
+                question mean any of them, ticks in several questions mean all of those questions. <strong>Add case</strong>
+                starts another set of ticks, for either case: at most @Editor.Limits.ShowCasesMax cases of
+                @Editor.Limits.ShowTestsMax questions each.</p>
+            <p>Choice: any ticked option picked ("Other" too). Ranked: the first choice is a ticked option. Number: the answer
+                lies from From to To, either may stay empty. Nothing ticked: the question is answered. <strong>is not</strong>
+                turns a row around. A question the rule hides counts as not matching, also with is not.</p>
+            <p>@(Item is PageDraft ? "A page looks at the questions on earlier pages; the first page always shows." : "A question or group looks at the questions before it, also on its own page, where the form follows the answers as they are given.")
+                Answers to hidden questions are not kept. Rules can change after voting started; the change log says so, and
+                ballots stay as they were.</p>
+        </OptionHelp>
+        @Errors(Path, Path + ".cases")
+        @if (rule is null)
+        {
+            @if (!open)
+            {
+                <div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => open = true"><Icon Name="plus" /> Add rule</button>
+                </div>
+            }
+            else
+            {
+                @Case(null, 0, candidates)
+                <div class="only-if-actions">
+                    <button type="button" class="btn btn-sm btn-link" @onclick="() => open = false">Cancel</button>
+                </div>
+            }
+        }
+        else
+        {
+            @for (var c = 0; c < rule.Cases.Count; c++)
+            {
+                var ci = c;
+                @Case(rule.Cases[ci], ci, candidates)
+            }
+            <div class="only-if-actions">
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(rule.Cases.Count >= Editor.Limits.ShowCasesMax)"
+                        @onclick="AddCaseAsync"><Icon Name="plus" /> Add case</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="RemoveRuleAsync"><Icon Name="x" /> Remove rule</button>
+            </div>
+            var rest = Editor.ErrorsUnder(Path + ".showIf").Where(e => !shown.Contains(e.Field)).Select(e => e.Message).Distinct().ToList();
+            @if (rest.Count > 0)
+            {
+                <div class="invalid-feedback d-block">
+                    @foreach (var m in rest)
+                    {
+                        <div>@m</div>
+                    }
+                </div>
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public EditorContext Editor { get; set; } = default!;
+    [Parameter, EditorRequired] public PollDraft Draft { get; set; } = default!;
+
+    /// <summary>The page, group or question whose rule this is.</summary>
+    [Parameter, EditorRequired] public object Item { get; set; } = default!;
+
+    /// <summary>The item's field path: <c>pages[i]</c>, <c>groups[i]</c> or <c>questions[i]</c>.</summary>
+    [Parameter, EditorRequired] public string Path { get; set; } = "";
+
+    /// <summary>"Add rule" was pressed: the rows show; the rule exists from the first tick.</summary>
+    private bool open;
+
+    /// <summary>The error fields shown above (the rest are listed at the end).</summary>
+    private readonly HashSet<string> shown = new(StringComparer.Ordinal);
+
+    private string Id(string part) => Editor.Id(Path + ".showIf." + part);
+
+    private RenderFragment Errors(params string[] fields) => __builder =>
+    {
+        var messages = new List<string>();
+        foreach (var f in fields.Select(f => f == Path ? Path + ".showIf" : Path + ".showIf" + f[Path.Length..]).Distinct())
+        {
+            shown.Add(f);
+            messages.AddRange(Editor.Errors(f));
+        }
+        if (messages.Count > 0)
+        {
+            <div class="invalid-feedback d-block">
+                @foreach (var m in messages.Distinct())
+                {
+                    <div>@m</div>
+                }
+            </div>
+        }
+    };
+
+    private string CasePath(int c) => $"{Path}.showIf.cases[{c}]";
+
+    private RenderFragment Case(ShowCaseDraft? c, int ci, IReadOnlyList<QuestionDraft> candidates) => __builder =>
+    {
+        var rule = RuleDrafts.RuleOf(Item);
+        var many = rule is { Cases.Count: > 1 };
+        var tests = c?.Tests ?? [];
+        var full = tests.Count >= Editor.Limits.ShowTestsMax;
+        <fieldset class="only-if-case" @key="ci">
+            <legend class="@(many ? "only-if-case-title" : "visually-hidden")">@(ci == 0 ? "Case 1" : $"Or case {ci + 1}")</legend>
+            @CaseErrors(ci)
+            <ul class="list-unstyled only-if-rows mb-0">
+                @foreach (var q in candidates)
+                {
+                    var test = c is null ? null : RuleDrafts.TestOf(c, q.Key);
+                    @Row(c, ci, q, test, full && test is null)
+                }
+                @if (c is not null)
+                {
+                    @foreach (var orphan in tests.Where(t => candidates.All(q => !string.Equals(q.Key, t.Question, StringComparison.Ordinal))))
+                    {
+                        @Orphan(c, ci, orphan)
+                    }
+                }
+            </ul>
+            @if (many)
+            {
+                <button type="button" class="btn btn-sm btn-link px-0" @onclick="() => RemoveCaseAsync(ci)">Remove case</button>
+            }
+        </fieldset>
+    };
+
+    private RenderFragment CaseErrors(int ci) => __builder =>
+    {
+        var f = CasePath(ci);
+        shown.Add(f);
+        shown.Add(f + ".tests");
+        var messages = Editor.Errors(f).Concat(Editor.Errors(f + ".tests")).Distinct().ToList();
+        if (messages.Count > 0)
+        {
+            <div class="invalid-feedback d-block">
+                @foreach (var m in messages)
+                {
+                    <div>@m</div>
+                }
+            </div>
+        }
+    };
+
+    private RenderFragment TestErrors(int ci, int ti) => __builder =>
+    {
+        var prefix = $"{CasePath(ci)}.tests[{ti}]";
+        var messages = new List<string>();
+        foreach (var part in new[] { "", ".question", ".options", ".min", ".max" })
+        {
+            shown.Add(prefix + part);
+            messages.AddRange(Editor.Errors(prefix + part));
+        }
+        if (messages.Count > 0)
+        {
+            <div class="invalid-feedback d-block">
+                @foreach (var m in messages.Distinct())
+                {
+                    <div>@m</div>
+                }
+            </div>
+        }
+    };
+
+    private static string QuestionName(PollDraft d, QuestionDraft q) =>
+        q.Prompt.Trim().Length > 0 ? q.Prompt.Trim() : $"Question {DraftOutline.IndexOf(d, q) + 1}";
+
+    private RenderFragment Row(ShowCaseDraft? c, int ci, QuestionDraft q, ShowTestDraft? test, bool disabled) => __builder =>
+    {
+        var on = test is not null;
+        var ti = on ? c!.Tests.IndexOf(test!) : -1;
+        var name = QuestionName(Draft, q);
+        <li class="only-if-row @(on ? "only-if-row-on" : "")">
+            <div class="only-if-head">
+                <button type="button" class="only-if-question" aria-pressed="@(on ? "true" : "false")" disabled="@disabled"
+                        @onclick="() => ToggleQuestionAsync(ci, q)">
+                    <Icon Name="@(on ? "check" : "plus")" /> <span class="text-break">@name</span>
+                </button>
+                @if (on)
+                {
+                    <span class="only-if-not" role="group" aria-label="@($"{name}: is or is not")">
+                        <button type="button" class="only-if-not-btn" aria-pressed="@(test!.Not ? "false" : "true")" @onclick="() => SetNotAsync(test, false)">is</button>
+                        <button type="button" class="only-if-not-btn" aria-pressed="@(test.Not ? "true" : "false")" @onclick="() => SetNotAsync(test, true)">is not</button>
+                    </span>
+                }
+            </div>
+            @switch (q.Type)
+            {
+                case PollType.Choice:
+                case PollType.Ranked:
+                    var options = q.Options.Where(o => !string.IsNullOrWhiteSpace(o.Label)).ToList();
+                    <div class="only-if-chips" role="group" aria-label="@(q.Type == PollType.Ranked ? $"{name}: first choice" : name)">
+                        @foreach (var o in options)
+                        {
+                            var ticked = on && o.Key is not null && test!.Options.Contains(o.Key);
+                            <button type="button" class="only-if-chip" aria-pressed="@(ticked ? "true" : "false")" disabled="@(disabled && !on)"
+                                    @onclick="() => ToggleOptionAsync(ci, q, o)">@o.Label.Trim()</button>
+                        }
+                        @if (q.Type == PollType.Choice && q.AllowOther)
+                        {
+                            var ticked = on && test!.Options.Contains(Conditions.OtherKey);
+                            <button type="button" class="only-if-chip" aria-pressed="@(ticked ? "true" : "false")" disabled="@(disabled && !on)"
+                                    @onclick="() => ToggleOptionAsync(ci, q, null)">Other</button>
+                        }
+                    </div>
+                    break;
+                case PollType.Number:
+                    if (on)
+                    {
+                        <div class="only-if-range">
+                            <input type="number" step="any" class="form-control form-control-sm" aria-label="@($"{name}: from")" placeholder="From"
+                                   value="@Num(test!.Min)" @onchange="e => SetRangeAsync(test, e.Value, true)" />
+                            <span aria-hidden="true">–</span>
+                            <input type="number" step="any" class="form-control form-control-sm" aria-label="@($"{name}: to")" placeholder="To"
+                                   value="@Num(test.Max)" @onchange="e => SetRangeAsync(test, e.Value, false)" />
+                        </div>
+                    }
+                    break;
+                case PollType.Points:
+                case PollType.Dates:
+                case PollType.Text:
+                    break;
+                default:
+                    throw new InvalidOperationException($"Unknown question type {q.Type}.");
+            }
+            @if (on)
+            {
+                @TestErrors(ci, ti)
+            }
+        </li>
+    };
+
+    /// <summary>A test on a question the item can no longer look at (removed, or moved after it): shown with its error until removed.</summary>
+    private RenderFragment Orphan(ShowCaseDraft c, int ci, ShowTestDraft t) => __builder =>
+    {
+        var ti = c.Tests.IndexOf(t);
+        var q = Draft.Questions.FirstOrDefault(x => string.Equals(x.Key, t.Question, StringComparison.Ordinal));
+        var name = q is null ? "Removed question" : QuestionName(Draft, q);
+        <li class="only-if-row only-if-row-on">
+            <div class="only-if-head">
+                <button type="button" class="only-if-question" aria-pressed="true" @onclick="() => RemoveTestAsync(c, t)">
+                    <Icon Name="x" /> <span class="text-break">@name</span>
+                </button>
+            </div>
+            @TestErrors(ci, ti)
+        </li>
+    };
+
+    private static string? Num(decimal? v) => v?.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The case at <paramref name="ci"/>, made with the rule when this is the first tick.</summary>
+    private ShowCaseDraft CaseAt(int ci)
+    {
+        var rule = RuleDrafts.RuleOf(Item);
+        if (rule is null)
+        {
+            rule = new ShowIfDraft { Cases = [new ShowCaseDraft()] };
+            RuleDrafts.SetRule(Item, rule);
+        }
+        while (rule.Cases.Count <= ci) rule.Cases.Add(new ShowCaseDraft());
+        return rule.Cases[ci];
+    }
+
+    private Task ChangedAsync() => Editor.Changed.InvokeAsync(Path + ".showIf");
+
+    private Task ToggleQuestionAsync(int ci, QuestionDraft q)
+    {
+        RuleDrafts.ToggleQuestion(Draft, CaseAt(ci), q);
+        return ChangedAsync();
+    }
+
+    private Task ToggleOptionAsync(int ci, QuestionDraft q, OptionDraft? option)
+    {
+        var c = CaseAt(ci);
+        if (RuleDrafts.TestOf(c, q.Key) is null && c.Tests.Count >= Editor.Limits.ShowTestsMax) return Task.CompletedTask;
+        RuleDrafts.ToggleOption(Draft, c, q, option);
+        return ChangedAsync();
+    }
+
+    private Task SetNotAsync(ShowTestDraft t, bool not)
+    {
+        if (t.Not == not) return Task.CompletedTask;
+        t.Not = not;
+        return ChangedAsync();
+    }
+
+    private Task SetRangeAsync(ShowTestDraft t, object? value, bool min)
+    {
+        var text = (value?.ToString() ?? "").Trim();
+        decimal? v = decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) ? d : null;
+        if (text.Length > 64 || (text.Length > 0 && v is null)) return Task.CompletedTask;
+        if (min) t.Min = v;
+        else t.Max = v;
+        return ChangedAsync();
+    }
+
+    private Task RemoveTestAsync(ShowCaseDraft c, ShowTestDraft t)
+    {
+        c.Tests.Remove(t);
+        return ChangedAsync();
+    }
+
+    private Task AddCaseAsync()
+    {
+        if (RuleDrafts.RuleOf(Item) is not { } rule || rule.Cases.Count >= Editor.Limits.ShowCasesMax) return Task.CompletedTask;
+        rule.Cases.Add(new ShowCaseDraft());
+        return ChangedAsync();
+    }
+
+    private Task RemoveCaseAsync(int ci)
+    {
+        if (RuleDrafts.RuleOf(Item) is not { } rule || ci < 0 || ci >= rule.Cases.Count) return Task.CompletedTask;
+        rule.Cases.RemoveAt(ci);
+        if (rule.Cases.Count == 0) RuleDrafts.SetRule(Item, null);
+        return ChangedAsync();
+    }
+
+    private Task RemoveRuleAsync()
+    {
+        RuleDrafts.SetRule(Item, null);
+        open = false;
+        return ChangedAsync();
+    }
+}

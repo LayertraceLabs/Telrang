@@ -360,8 +360,16 @@
     private RenderFragment OutlineButton(object item, string label, string? type, bool errors, string css) => __builder =>
     {
         var on = ReferenceEquals(item, selected);
+        var rule = Conditions.Describe(RuleDrafts.RuleOf(item), draft);
         <button type="button" class="outline-item @css @(on ? "selected" : "")" aria-current="@(on ? "true" : null)" @onclick="() => Select(item)">
-            <span class="outline-label text-break">@label</span>
+            @if (rule.Length > 0)
+            {
+                <span class="outline-text"><span class="outline-label text-break">@label</span><span class="outline-rule">@rule</span></span>
+            }
+            else
+            {
+                <span class="outline-label text-break">@label</span>
+            }
             @if (type is not null)
             {
                 <span class="outline-type">@type</span>
@@ -398,6 +406,7 @@
                     </div>
                 </div>
                 <QuestionEditor @key="KeyOf(q)" Editor="ctx" Question="q" Index="index" />
+                <ShowIfEditor @key="RuleKeyOf(q)" Editor="ctx" Draft="draft" Item="q" Path="@($"questions[{index}]")" />
                 break;
             }
             case PageDraft p:
@@ -439,6 +448,7 @@
                               @bind="p.Description" @bind:event="oninput" @bind:after="@(() => Changed($"{f}.description"))"></textarea>
                     @FieldErrors($"{f}.description")
                 </div>
+                <ShowIfEditor @key="RuleKeyOf(p)" Editor="ctx" Draft="draft" Item="p" Path="@f" />
                 <button type="button" class="btn btn-sm btn-outline-primary" disabled="@(draft.Questions.Count >= Limits.QuestionsMax)"
                         @onclick="() => AddOnPageAsync(p)"><Icon Name="plus" /> Add question</button>
                 break;
@@ -480,6 +490,7 @@
                               @bind="g.Description" @bind:event="oninput" @bind:after="@(() => Changed($"{f}.description"))"></textarea>
                     @FieldErrors($"{f}.description")
                 </div>
+                <ShowIfEditor @key="RuleKeyOf(g)" Editor="ctx" Draft="draft" Item="g" Path="@f" />
                 break;
             }
             default:

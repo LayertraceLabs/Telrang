@@ -51,7 +51,7 @@ public partial class EditorHelpTests
     public void Every_labelled_editor_control_has_an_option_help()
     {
         var problems = new List<string>();
-        foreach (var (file, covered, minimum) in new[] { ("PollEditor.razor", Covered, 6), ("QuestionEditor.razor", QuestionCovered, 18) })
+        foreach (var (file, covered, minimum) in new[] { ("PollEditor.razor", Covered, 6), ("QuestionEditor.razor", QuestionCovered, 18), ("ShowIfEditor.razor", new[] { "Only if" }, 0) })
         {
             var source = WebFile("Features", "Polls", file);
             var labels = AnyLabel().Matches(source).Select(m => m.Index).ToList();

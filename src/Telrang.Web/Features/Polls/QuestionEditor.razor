@@ -258,7 +258,7 @@ else
     </section>
 }
 
-@{ var rest = Editor.ErrorsUnder(Q).Where(e => !claimed.Contains(e.Field)).Select(e => e.Message).Distinct().ToList(); }
+@{ var rest = Editor.ErrorsUnder(Q).Where(e => !claimed.Contains(e.Field) && (Simple || !IsRule(e.Field))).Select(e => e.Message).Distinct().ToList(); }
 @if (rest.Count > 0)
 {
     <div class="invalid-feedback d-block mb-2">

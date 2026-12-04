@@ -1727,7 +1727,8 @@ button.dates-cell:hover:not(:disabled) { border-color: var(--av-primary); }
 .outline-item:hover { background-color: var(--bs-tertiary-bg); }
 .outline-item:focus-visible { outline: 2px solid var(--av-focus-outline); outline-offset: -2px; }
 .outline-item.selected { border-color: var(--av-primary); background-color: var(--av-active-bg); color: var(--av-text-strong); }
-.outline-label { flex: 1 1 auto; min-width: 0; }
+.outline-label, .outline-text { flex: 1 1 auto; min-width: 0; }
+.outline-text > .outline-label { display: block; }
 .outline-page-btn { color: var(--av-text-strong); font-weight: 600; }
 .outline-group-btn { color: var(--av-text-muted); font-size: 0.875rem; font-weight: 600; }
 .outline-type { flex: 0 0 auto; color: var(--av-text-muted); font-size: 0.75rem; }
@@ -1739,6 +1740,41 @@ button.dates-cell:hover:not(:disabled) { border-color: var(--av-primary); }
     margin-bottom: 0.75rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--av-border);
 }
 .editor-structured .editor-preview-card { max-width: 48rem; }
+/* "Only if" (DESIGN.md §35.3): the rule line in the outline, and the control of the selected item. */
+.outline-rule { display: block; color: var(--av-text-muted); font-size: 0.75rem; font-weight: 400; }
+.editor-only-if { padding-top: 0.75rem; border-top: 1px solid var(--av-border); }
+.editor-only-if > .form-label { font-weight: 500; }
+.only-if-case { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--av-border); border-radius: var(--bs-border-radius); background-color: var(--av-surface-subtle); }
+.only-if-case-title { float: none; width: auto; margin: 0 0 0.25rem; padding: 0; font-size: 0.875rem; font-weight: 600; color: var(--av-text-strong); }
+.only-if-rows > li + li { margin-top: 0.375rem; }
+.only-if-row-on { padding: 0.25rem 0.375rem; border-left: 3px solid var(--av-primary); background-color: var(--bs-body-bg); }
+.only-if-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.only-if-question {
+    display: inline-flex; align-items: baseline; gap: 0.375rem; padding: 0.125rem 0.375rem; border: 1px solid transparent;
+    border-radius: var(--bs-border-radius); background: none; color: var(--av-text); text-align: left;
+}
+.only-if-question .icon { width: 0.75rem; height: 0.75rem; flex: 0 0 auto; color: var(--av-text-muted); }
+.only-if-question[aria-pressed="true"] { color: var(--av-text-strong); font-weight: 600; }
+.only-if-question[aria-pressed="true"] .icon { color: var(--av-primary-text); }
+.only-if-question:hover:not(:disabled) { background-color: var(--bs-tertiary-bg); }
+.only-if-question:disabled { color: var(--av-text-muted); }
+.only-if-not { display: inline-flex; border: 1px solid var(--av-border-strong); border-radius: var(--bs-border-radius); overflow: hidden; }
+.only-if-not-btn { padding: 0 0.5rem; border: 0; background-color: var(--bs-body-bg); color: var(--av-text); font-size: 0.8125rem; }
+.only-if-not-btn + .only-if-not-btn { border-left: 1px solid var(--av-border-strong); }
+.only-if-not-btn[aria-pressed="true"] { background-color: var(--av-active-bg); color: var(--av-primary-text); font-weight: 600; }
+.only-if-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.25rem 0 0 1.25rem; }
+.only-if-chip {
+    padding: 0.0625rem 0.5rem; border: 1px solid var(--av-border-strong); border-radius: 1rem; background-color: var(--bs-body-bg);
+    color: var(--av-text); font-size: 0.8125rem;
+}
+.only-if-chip:hover:not(:disabled) { background-color: var(--bs-tertiary-bg); }
+.only-if-chip[aria-pressed="true"] { border-color: var(--av-primary); background-color: var(--av-active-bg); color: var(--av-primary-text); font-weight: 600; }
+.only-if-chip:disabled { opacity: 0.6; }
+.only-if-question:focus-visible, .only-if-not-btn:focus-visible, .only-if-chip:focus-visible { outline: 2px solid var(--av-focus-outline); outline-offset: 1px; }
+.only-if-range { display: flex; align-items: center; gap: 0.375rem; margin: 0.25rem 0 0 1.25rem; }
+.only-if-range .form-control { width: 7rem; }
+.only-if-actions { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.only-if-actions .btn .icon { width: 0.875rem; height: 0.875rem; vertical-align: -0.125em; }
 @media (max-width: 575.98px) {
     /* One scrolling row. The tabs overlapped the row's bottom border by 1px, which made the row scroll vertically too: a
        vertical scrollbar (a white block in dark mode) at its right edge. The line is an inset shadow under the tabs instead,
