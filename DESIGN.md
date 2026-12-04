@@ -1602,6 +1602,9 @@ Finding IDs (AV-, R2-, R3-) refer to internal audit and pentest reports; each en
   (the fill time counts from the start). Deleting a response deletes its draft. Posted text counts a line break as one
   character (CRLF → LF, as `maxlength` counts). The carry field and drafts hold the page key beside the number; a
   removed page resumes at page 1.
+- 2026-12-04 (0.4.1): final date for dates questions ("Pick and close", calendar file, one mail) and a second line
+  with the time in the viewer's zone are decided (§35.1, §35.2). Conditional pages were redrawn as "Only if" rules on
+  pages, groups and questions, set by ticking answers (§35.3, proposed).
 
 ## 14. Phase 5 (approved 2026-10-25; 5a, 5b part 1 and 5b part 2 implemented)
 
@@ -3255,12 +3258,12 @@ both sets). Choices made on the way:
 - No "move to page" control for questions (step buttons only).
 - The simple ranked, points and dates preview still lists options instead of using the vote widgets.
 
-## 35. 0.4.1: final date for dates questions, conditional pages (proposed 2026-12-03, not yet decided)
+## 35. 0.4.1: final date, times in the viewer's zone, conditions (§35.1–35.2 decided 2026-12-04; §35.3 proposed)
 
 Two features set aside in 0.4. "Voters see who can when" from the old list already exists: the ballots view with
 "Show ballots" (§33).
 
-### 35.1 Final date
+### 35.1 Final date (decided 2026-12-04)
 - The owner picks one option of a dates question as the **final date**, on the results page ("Pick final date" on each
   row, owner only). It is an outcome like closing, not a setting: §26 does not apply, it can be changed or cleared.
 - Stored on the poll, not in the definition: `Poll.FinalJson` (`{"q3": "2026-11-05-19-00"}`, question key → option
@@ -3281,7 +3284,7 @@ Two features set aside in 0.4. "Voters see who can when" from the old list alrea
 - `PollChangeNotifier.Changed` after the commit. Change log: "Final date picked: …" / "changed to …" / "cleared".
 - CSV results export gains a `Final` column for dates questions (`yes` on the picked row).
 
-### 35.2 Times in the viewer's zone
+### 35.2 Times in the viewer's zone (decided 2026-12-04)
 - Dates options stay wall-clock times in the poll's zone, and every layout (calendar, list, timeline) stays laid out in
   that zone: a slot never moves to another day for one viewer.
 - When the viewer's zone differs from the poll's, a timed slot gets a second line with the time in the viewer's zone
@@ -3290,22 +3293,46 @@ Two features set aside in 0.4. "Voters see who can when" from the old list alrea
   browser's zone (slots carry `data-utc`); without JS only the poll's zone shows, as now.
 - Whole-day options have no time and are never converted.
 
-### 35.3 Conditional pages
-- A page can carry one condition: **show this page only if** a Choice question on an earlier page has any of the
-  listed options selected (`PollPage.ShowIf { Question, Options[] }`, null = always). Not "skip to page N": show-if
-  keeps the page order, cannot loop, and reads the same in the editor's outline ("Only if Attending = Yes").
-- One condition per page, Choice questions only, "any of". Conditions on groups or single questions, AND/OR, number
-  and text conditions: not in 0.4.1.
-- Validator: the question exists, is Choice, sits on an earlier page; every listed option exists; page 1 has no
-  condition; at least one page is unconditional. Removing the question or the last listed option is an error on the
-  page ("Remove the condition or pick another question"), not a silent change.
-- Layout, so editable after creation like pages and order (§34.5). Ballots are never rewritten: an answer given on a
-  page that a later edit hides stays counted; the change log says "Page “Diet” now only if …".
-- **Voting.** The server decides: Next and Back step to the nearest page whose condition holds for the carry field's
-  answers; the page indicator lists the pages that apply so far. Submit drops the answers of pages that do not apply
-  (changing an earlier answer can hide a page already filled), checks "required" only on pages that apply, and writes
-  the ballot as now. Works without JS; drafts and editing a response re-evaluate the same way. One Core function
-  (`PagePath.Applies(definition, answers)`) serves voting, validation and the preview.
-- **Results.** Unchanged: shares are of the respondents who answered the question (§34.13). A conditional page's
-  heading carries its condition; the response count per question already shows how many reached it.
-- Preview tab: the condition is live (answer the source question, the page appears).
+### 35.3 Conditions: "Only if" (proposed 2026-12-04, replaces the one-condition-per-page draft)
+Aim: rules strong enough for a real form, set up without an expression language and without operator dropdowns or
+text boxes. The owner does not write a rule; they **tick the answers that lead here**.
+
+- **What can be conditional.** A page, a group or a single question (`ShowIf` on each; null = always).
+- **Editor.** The selected page, group or question has one control, "Only if". It lists the questions that come
+  before it, each as a voter sees it in short form (a Choice question's options as toggle chips). The owner ticks:
+  - several ticks in one question = any of them;
+  - ticks in several questions = all of those questions;
+  - "Add case" starts a second set of ticks = either case (at most 3 cases, 5 questions per case).
+  A question's row has one toggle "is / is not". Nothing is typed, except a Number range (two fields).
+  The outline shows the rule as a line: "Only if Attending is Yes and Diet is Vegan or Vegetarian".
+- **Tests per question type** (the question a rule looks at):
+  | Type | Test |
+  |---|---|
+  | Choice, Checkboxes | any of the ticked options selected ("Other" is a chip too); "is not" = none of them |
+  | Ranked | the first choice is one of the ticked options |
+  | Number | the value lies in a range (from, to; either may be empty) |
+  | any type | answered / not answered (no ticks) |
+  Points and dates answers and the content of text answers are not tested.
+- **Model (Core, data only).** `ShowIf { Cases: [ { Tests: [ { Question, Options[], Not, Min, Max } ] } ] }` in the
+  definition JSON; no migration. No parser and no evaluator of text: a rule is a bounded list of key comparisons.
+- **One evaluator.** `Conditions.Visible(definition, answers)` returns the pages, groups and questions that apply,
+  walking the questions in order. A test on a question that is itself hidden is false, with or without "is not"; a
+  test on a shown but unanswered question is false for "any of" and true for "is not". Voting, Submit, the preview
+  and the validator all use it.
+- **Validator.** A test names a question earlier in the order (so rules cannot loop); its options exist; its type
+  fits the test; page 1 is unconditional; the limits above. Removing a question or option that a rule uses is an
+  error on the item holding the rule ("Change the rule or remove it"), never a silent change.
+- **Voting.** The server decides. Between pages: Next and Back step to the nearest page that applies for the carry
+  field's answers. On Submit: answers of hidden pages, groups and questions are dropped (an earlier answer changed
+  after a later page was filled), "required" counts only where shown, the ballot is written as now. Drafts and editing
+  a response re-evaluate the same way.
+- **Same page.** A question or group may depend on a question on its own page. With JS `js/vote.js` shows and hides
+  it as the voter answers (it gets the rule as `data-` attributes; the server stays the judge). Without JS it is shown
+  with its rule as a label ("Only if Attending is Yes") and the server ignores what was entered when the rule does not
+  hold. A page can only depend on earlier pages.
+- **Layout, not a setting** (§26, §34.5): rules can be edited after creation. Ballots are never rewritten: an answer
+  given where a later edit hides the question stays counted. Change log: "Page “Diet” now only if …".
+- **Results.** Unchanged: shares are of the respondents who answered the question (§34.13). A conditional item's
+  heading carries its rule; the response count per question shows how many reached it.
+- Not in 0.4.1: skip-to-page, nested cases (and inside or inside and), comparing two answers, piping answers into
+  later text, quiz scoring.
