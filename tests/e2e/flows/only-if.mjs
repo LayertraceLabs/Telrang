@@ -81,6 +81,7 @@ export async function run({ app, browser, state, check, tolerate, defer }) {
   await options(page, ['Yes', 'No', 'Maybe']);
   await page.waitFor(`[...document.querySelectorAll('.outline-label')].some(l => l.textContent.trim() === 'Coming?')`, 'the question renamed');
 
+  await page.interactive(); // the outline is still re-rendering after the last field: a click now can land on a button being replaced
   await page.clickText('Add question', '.editor-outline .editor-addbar button');
   await waitPlace(page, 'Page 1 · Question 2 of 3');
   await type(page, 'Text');
@@ -120,6 +121,7 @@ export async function run({ app, browser, state, check, tolerate, defer }) {
   check('a page: its rule looks at earlier pages only', await page.eval(`![...document.querySelectorAll('.editor-only-if .only-if-question')].some(b => b.textContent.trim() === 'Food')`));
 
   // A same-page rule on page 2 too (the preview moves between two live pages).
+  await page.interactive(); // the outline is still re-rendering after the last field: a click now can land on a button being replaced
   await page.clickText('Add question', '.editor-outline .editor-addbar button');
   await waitPlace(page, 'Page 2 · Question 4 of 4');
   await type(page, 'Text');
