@@ -3,10 +3,20 @@
    every keystroke even while a field is invalid; when the draft is valid the validated definition (normalised labels,
    date order, final keys) is shown instead. A simple ranked, points or dates poll shows its options; every other question
    is rendered by the vote page's own QuestionInput, a structured poll page by page with its groups, so the preview cannot
-   drift from the vote page. The fields are inert: there is no form. *@
+   drift from the vote page. The fields are inert: there is no form. "Only if" rules (DESIGN.md §35.3) are live as on the
+   vote page (the same VoteBlocks and js/show-if.js) when they look at the page shown; a rule on earlier pages shows as its
+   line (there are no earlier answers here). *@
 
-@{ var d = PreviewDefinition; var simple = VoteLayout.IsSimple(d); var q = d.Questions[0]; }
-<div class="card editor-preview-card">
+@{
+    var d = PreviewDefinition;
+    var simple = VoteLayout.IsSimple(d);
+    var q = d.Questions[0];
+    IReadOnlyList<VotePageLayout> pages = simple ? [] : VoteLayout.Pages(d);
+    var shown = Math.Clamp(page, 0, Math.Max(0, pages.Count - 1));
+    var pageRules = simple ? PageRules.None : PageRules.For(d, pages[shown], NoAnswers, preview: true);
+    liveRules = pageRules.Live;
+}
+<div class="card editor-preview-card" data-show-root="@(liveRules ? "" : null)" data-show-facts="@(liveRules ? "{}" : null)">
     <div class="card-body">
         <h3 class="h4 card-title text-break @(string.IsNullOrWhiteSpace(Draft.Title) ? "text-secondary" : "")">@(string.IsNullOrWhiteSpace(Draft.Title) ? "Untitled" : Draft.Title.Trim())</h3>
         @if (simple)
@@ -32,8 +42,6 @@
         }
         else
         {
-            var pages = VoteLayout.Pages(d);
-            var shown = Math.Clamp(page, 0, pages.Count - 1);
             var current = pages[shown];
             @if (pages.Count > 1)
             {
@@ -52,34 +60,19 @@
                 {
                     <h4 class="h5 text-break mb-1">@pp.Title</h4>
                 }
+                @if (pp.ShowIf is { Cases.Count: > 0 } pageRule)
+                {
+                    <div class="small text-secondary mb-2 show-if-line">@Conditions.Describe(pageRule, d)</div>
+                }
                 @if (!string.IsNullOrWhiteSpace(pp.DescriptionMarkdown))
                 {
                     <div class="poll-markdown mb-3">@Markdown(pp.DescriptionMarkdown, Limits.DescriptionMax)</div>
                 }
             }
-            @foreach (var block in current.Blocks)
+            <VoteBlocks Definition="d" Page="current" ValuesOf="ValuesOf" Rules="pageRules" TextMax="Limits.TextAnswerMax" />
+            @if (pageRules.Live)
             {
-                @if (block.Group is { } g)
-                {
-                    <fieldset class="vote-group mb-4" @key="g.Key">
-                        <legend class="h5 text-break">@g.Title</legend>
-                        @if (!string.IsNullOrWhiteSpace(g.DescriptionMarkdown))
-                        {
-                            <div class="poll-markdown small text-secondary mb-2">@Markdown(g.DescriptionMarkdown, Limits.DescriptionMax)</div>
-                        }
-                        @foreach (var bq in block.Questions)
-                        {
-                            <QuestionInput Definition="d" Question="bq" Values="ValuesOf(bq)" TextMax="Limits.TextAnswerMax" @key="bq.Key" />
-                        }
-                    </fieldset>
-                }
-                else
-                {
-                    @foreach (var bq in block.Questions)
-                    {
-                        <QuestionInput Definition="d" Question="bq" Values="ValuesOf(bq)" TextMax="Limits.TextAnswerMax" @key="bq.Key" />
-                    }
-                }
+                <PreviewRules />
             }
         }
     </div>
@@ -98,6 +91,11 @@
 
     /// <summary>The page of a structured poll shown (0-based).</summary>
     private int page;
+
+    private static readonly IReadOnlyDictionary<string, QuestionAnswer> NoAnswers = new Dictionary<string, QuestionAnswer>();
+
+    /// <summary>A rule on the page shown is live (the card is the root js/show-if.js works in, through PreviewRules).</summary>
+    private bool liveRules;
 
     private static RenderFragment Markdown(string text, int max) => builder =>
     {
@@ -164,13 +162,45 @@
                 groups.Add(new PollGroup(key, Fit(g.Title, Limits.TitleMax), Fit(g.Description, Limits.DescriptionMax)));
             }
             var questions = Draft.Questions.Count == 0 ? [new QuestionDraft()] : Draft.Questions;
+            ruleKeys.Clear();
+            for (var i = 0; i < questions.Count; i++)
+                if (questions[i].Key is { Length: > 0 } k) ruleKeys.TryAdd(k, i);
             var built = questions.Select((q, i) => Lenient(q, i) with
             {
                 Page = q.Page is { } pk && pageKeys.TryGetValue(pk, out var pv) ? pv : pages.FirstOrDefault()?.Key,
                 Group = q.Group is { } gk && groupKeys.TryGetValue(gk, out var gv) ? gv : null,
             }).ToList();
+            lenientQuestions = built;
+            built = built.Select((q, i) => q with { ShowIf = Lenient(questions[i].ShowIf, i) }).ToList();
+            pages = pages.Select((p, i) => i == 0 ? p : p with { ShowIf = Lenient(Draft.Pages[i].ShowIf) }).ToList();
+            groups = groups.Select((g, i) => g with { ShowIf = Lenient(Draft.Groups[i].ShowIf) }).ToList();
             return new PollDefinition(Fit(Draft.Title, Limits.TitleMax), "", built) { Pages = pages, Groups = groups };
         }
+    }
+
+    // The rules of an invalid draft, as far as they can be read: tests name the draft's own keys (DESIGN.md §35.3), which
+    // become the preview's q1… and o0…; a test on an unknown or later question or option is left out.
+    private readonly Dictionary<string, int> ruleKeys = new(StringComparer.Ordinal);
+    private IReadOnlyList<PollQuestion> lenientQuestions = [];
+    private Dictionary<string, string>[] optionKeys = [];
+
+    private ShowIf? Lenient(ShowIfDraft? rule, int before = int.MaxValue)
+    {
+        if (rule?.Cases is not { Count: > 0 }) return null;
+        var cases = new List<ShowCase>();
+        foreach (var c in rule.Cases)
+        {
+            var tests = new List<ShowTest>();
+            foreach (var t in c?.Tests ?? [])
+            {
+                if (t?.Question is not { } qk || !ruleKeys.TryGetValue(qk, out var i) || i >= before || i >= lenientQuestions.Count) continue;
+                var map = i < optionKeys.Length ? optionKeys[i] : [];
+                var options = (t.Options ?? []).Select(o => o == Conditions.OtherKey ? o : map.GetValueOrDefault(o ?? "")).OfType<string>().ToList();
+                tests.Add(new ShowTest(lenientQuestions[i].Key) { Options = options, Not = t.Not, Min = t.Min, Max = t.Max });
+            }
+            if (tests.Count > 0) cases.Add(new ShowCase(tests));
+        }
+        return cases.Count == 0 ? null : new ShowIf(cases);
     }
 
     private static string Fit(string? text, int max)
@@ -181,6 +211,18 @@
 
     private PollQuestion Lenient(QuestionDraft q, int index)
     {
+        if (index == 0) optionKeys = new Dictionary<string, string>[Draft.Questions.Count == 0 ? 1 : Draft.Questions.Count];
+        var keyMap = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (index < optionKeys.Length) optionKeys[index] = keyMap;
+        if (Telrang.Core.Polls.PollRules.UsesOptions(q.Type) && q.Type != PollType.Dates)
+        {
+            var n = 0;
+            foreach (var o in q.Options.Where(o => !string.IsNullOrWhiteSpace(o.Label)))
+            {
+                if (o.Key is { Length: > 0 } ok) keyMap.TryAdd(ok, $"o{n}");
+                n++;
+            }
+        }
         var options = q.Type == PollType.Dates
             ? q.Options.Where(o => o.Date is not null).OrderBy(o => o.Date).ThenBy(o => o.Start).ThenBy(o => o.End)
                 .Select((o, i) => new PollOption($"o{i}", Telrang.Core.Polls.PollRules.DateLabel(o.Date!.Value, o.Start, o.End), o.Description ?? "")
