@@ -1957,7 +1957,11 @@ maybe or no. One ballot per identity like the other types (`responses: many` wor
   they are for each other.
 - Option items (§5): `YYYY-MM-DD`, `YYYY-MM-DD HH:MM`, `YYYY-MM-DD HH:MM-HH:MM`, `YYYY-MM-DD to YYYY-MM-DD` (one
   option per day, inclusive, at most `OptionsMax` in total), a range may carry a time or span that applies to each
-  day. Times are 24-hour wall-clock in the poll's `timezone:`; an end before its start is a line error. Anything
+  day. Times are 24-hour wall-clock in the poll's `timezone:`; an end before its start is a line error. A start or end
+  the zone skips (the spring clock change, 2027-03-28 02:30 in Europe/Amsterdam) is refused on that option by
+  `PollParsing.Validate` ("That time does not exist on this day (clock change). Pick another time."), on create and for
+  new or changed options on edit; an option stored before the check with the same day and times is left alone, so the
+  poll stays viewable, votable and editable. The autumn hour that occurs twice stays allowed (first occurrence). Anything
   else as an item: "Line n: write a date like 2026-11-03, a time like 2026-11-03 19:00, or a range like
   2026-11-03 to 2026-11-05."
 - The parser normalises labels (`2026-11-03`, `2026-11-03 19:00`, `2026-11-03 18:30–21:00` with an en dash), sorts
@@ -3326,7 +3330,8 @@ Two features set aside in 0.4. "Voters see who can when" from the old list alrea
   `FinalKey`), on the vote page too while a reopened poll is voted on.
 - **Calendar file.** Without `q` the poll's first pick. UID `<poll id>-<question key>@telrang`; `DTSTAMP` is the download
   time; description and `URL` are the poll link, from the public URL when set, else the request's own address. A wall-clock
-  time the poll's zone skips moves forward to the first valid one, a repeated one is the first; an option on the edge of the
+  time the poll's zone skips moves forward to the first valid one (only options stored before such times were refused,
+  §18.1, can have one), a repeated one is the first; an option on the edge of the
   calendar (year 1 or 9999) has no file (404). File name `<title>-final.ics`. `/p/*` answers stay `no-store`.
 - **Mail.** Sent by the 5-minute sweep, not at the pick: a pick marks the poll (`FinalMailDueAt`); `NotifyFinalAsync` mails
   the picks the poll holds then (the last pick wins) when nothing was mailed in the last hour, and a pick cleared meanwhile

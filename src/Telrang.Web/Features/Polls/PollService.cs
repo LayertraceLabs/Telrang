@@ -115,12 +115,13 @@ public sealed class PollService(
             abuse.Record(client.Key, ownerId, AbuseSignal.LimitRefused);
             return new PollSaveResult(PollSaveStatus.LimitReached, null, [], refusal);
         }
-        var parsed = PollParsing.Validate(draft, Limits, limits.PollDurationDays, now);
-        if (!parsed.Success) return new PollSaveResult(PollSaveStatus.Invalid, null, parsed.Errors);
-        var definition = parsed.Definition!;
         // No time zone -> the creator's account zone now, stored in the definition, so a later
         // change of the account setting never moves the close.
-        if (definition.TimeZone is null) definition = definition with { TimeZone = await DefaultTimeZoneAsync(ownerId, ct) };
+        var defaultZone = string.IsNullOrWhiteSpace(draft.TimeZone) ? await DefaultTimeZoneAsync(ownerId, ct) : null;
+        var parsed = PollParsing.Validate(draft, Limits, limits.PollDurationDays, now, defaultZone: defaultZone);
+        if (!parsed.Success) return new PollSaveResult(PollSaveStatus.Invalid, null, parsed.Errors);
+        var definition = parsed.Definition!;
+        if (definition.TimeZone is null) definition = definition with { TimeZone = defaultZone ?? await DefaultTimeZoneAsync(ownerId, ct) };
 
         var poll = new Poll
         {

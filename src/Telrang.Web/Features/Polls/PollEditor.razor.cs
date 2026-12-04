@@ -347,7 +347,7 @@ public sealed partial class PollEditor : IAsyncDisposable
     // ---- change handling ----
 
     private void Validate() =>
-        ctx.Result = PollParsing.Validate(draft, Polls.CurrentLimits, MaxDurationDays, CreatedAt ?? Time.GetUtcNow(), ctx.Existing);
+        ctx.Result = PollParsing.Validate(draft, Polls.CurrentLimits, MaxDurationDays, CreatedAt ?? Time.GetUtcNow(), ctx.Existing, DefaultTimeZone);
 
     /// <summary>After every edit: cut oversized text, mark the field touched, revalidate, tell the page, keep the browser draft.</summary>
     private async Task ChangedAsync(string field)
