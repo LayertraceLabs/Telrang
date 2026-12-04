@@ -341,13 +341,63 @@ public class MigrationUpgradeTests
         await app.SendMailAsync();
         Assert.Contains(app.Mail.Sent, s => s.To == m.NotifyEmail && s.Subject.Contains(ranked.Title, StringComparison.Ordinal));
 
+        // Final dates (fixtures from 0.4.1, DESIGN.md §35.1): the pick, its count of changes, the "Final" line and the calendar
+        // file read as when they were made, and a "Final date" mail still due goes out.
+        foreach (var final in m.Finals ?? [])
+        {
+            var poll = m.Polls.Single(p => p.Name == final.Poll);
+            Assert.True(Telrang.Core.Ids.PollId.TryDecode(poll.Id, out var pollId));
+            var stored = await WithScope(app, sp => sp.GetRequiredService<ApplicationDbContext>().Polls.AsNoTracking()
+                .Where(p => p.Id == pollId).Select(p => new { p.FinalJson, p.FinalSeq }).SingleAsync());
+            Assert.Equal($"{{\"{final.Question}\":\"{final.Option}\"}}", stored.FinalJson);
+            Assert.Equal(final.Seq, stored.FinalSeq);
+            await UpgradeFixtures.CheckFinalShownAsync(app.CreateBrowser(), poll.Id, final);
+            Assert.Equal(final.Calendar, await UpgradeFixtures.CalendarAsync(app.CreateBrowser(), poll.Id, final.Question));
+        }
+        var mailedBefore = app.Mail.Sent.Count;
+        var due = (m.Finals ?? []).Where(f => f.MailDueTo is not null).ToList();
+        Assert.Equal(due.Count, await app.Services.GetRequiredService<PollSweepService>().NotifyFinalAsync());
+        await app.SendMailAsync();
+        foreach (var final in due)
+        {
+            var title = m.Polls.Single(p => p.Name == final.Poll).Title;
+            Assert.Contains(app.Mail.Sent.Skip(mailedBefore), s => s.To == final.MailDueTo && s.Subject == $"Final date: {title}"
+                && s.TextBody.Contains($"Final date: {final.Line}\n", StringComparison.Ordinal));
+        }
+
+        // "Only if" rules (fixtures from 0.4.1, DESIGN.md §35.3): the rules and their lines, where voters and the results show
+        // them, and every question's results (how many reached it) read as when they were made; a new response is judged by them.
+        if (m.Conditional is { } conditional)
+        {
+            var poll = m.Polls.Single(p => p.Name == conditional.Poll);
+            var ownerId = ids[poll.OwnerEmail];
+            var definition = (await WithScope(app, sp => sp.GetRequiredService<PollAccessService>().GetAsync(poll.Id, VisitorContext.ForUser(ownerId))))!.Definition;
+            Assert.Equal(conditional.Rules, UpgradeFixtures.Rules(definition));
+            Assert.Equal(conditional.Questions, await UpgradeFixtures.QuestionDigestAsync(app, poll.Id, ownerId));
+            await UpgradeFixtures.CheckRuleLinesAsync(app.CreateBrowser(), poll.Id, conditional);
+            var answers = new Dictionary<string, QuestionAnswer>(StringComparer.Ordinal)
+            {
+                ["q1"] = new() { Choice = new ChoiceBallot(["no"]) },
+                ["q2"] = new() { Text = "After the upgrade" },
+                ["q4"] = new() { Choice = new ChoiceBallot(["fish"]) }, // on a page that does not apply: dropped
+            };
+            var submitted = await WithScope(app, sp => sp.GetRequiredService<BallotService>().SubmitResponseAsync(poll.Id,
+                new VisitorContext(null, "after-upgrade-rules", null), answers, null));
+            Assert.True(submitted.Succeeded, string.Join(", ", submitted.Errors));
+            var newest = (await BallotsAsync(app, poll.Id)).OrderBy(b => b.SubmittedAt).Last();
+            Assert.Contains("\"q1\"", newest.PayloadJson);
+            Assert.DoesNotContain("\"q4\"", newest.PayloadJson);
+        }
+
         // And new writes work on the upgraded data.
         var dates = m.Polls.Single(p => p.Name == "dates");
         var revised = await WithScope(app, sp => sp.GetRequiredService<BallotService>().SubmitDatesAsync(dates.Id, VisitorContext.ForUser(ids[m.NotifyEmail]),
             new DatesBallot(new Dictionary<string, Availability> { [dates.OptionKeys[0]] = Availability.Maybe }), null));
         Assert.True(revised.Succeeded, string.Join(", ", revised.Errors));
-        // DESIGN.md §35.1 (migration FinalDate): no upgraded poll has a final date; the owner can pick one and it is served.
-        Assert.Equal(0, await WithScope(app, sp => sp.GetRequiredService<ApplicationDbContext>().Polls.CountAsync(p => p.FinalJson != null || p.FinalSeq != 0)));
+        // DESIGN.md §35.1 (migration FinalDate): no upgraded poll gains a final date (a fixture from before 0.4.1 has none); the
+        // owner can pick one and it is served.
+        Assert.Equal(m.Finals?.Count ?? 0,
+            await WithScope(app, sp => sp.GetRequiredService<ApplicationDbContext>().Polls.CountAsync(p => p.FinalJson != null || p.FinalSeq != 0)));
         var pick = await WithScope(app, sp => sp.GetRequiredService<PollService>().SetFinalAsync(ids[dates.OwnerEmail], dates.Id, "q1", dates.OptionKeys[0], closeIfOpen: true));
         Assert.Equal(FinalPickStatus.Ok, pick.Status);
         Assert.Equal(HttpStatusCode.OK, (await app.CreateBrowser().GetAsync($"/p/{dates.Id}/final.ics?q=q1")).StatusCode);
