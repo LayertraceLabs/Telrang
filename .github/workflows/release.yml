@@ -140,7 +140,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Install Firefox ${{ env.FIREFOX_VERSION }}
@@ -281,7 +281,7 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ | grep -F "title=\"$VERSION&#x2B;$COMMIT\">v$VERSION<"
           docker exec telrang-smoke stat -c '%U %a %n' /data /data/keys
           docker rm -f telrang-smoke
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Install Firefox ${{ env.FIREFOX_VERSION }}
