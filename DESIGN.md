@@ -1628,6 +1628,10 @@ Finding IDs (AV-, R2-, R3-) refer to internal audit and pentest reports; each en
   dates option at a time the poll's zone skips is refused on create and for new or changed options; one stored before
   is left alone (§18.1). The owner's live stream checks its sign-in session row with every event and ping, so a sign-out
   ends it at once (§21.2).
+- 2026-12-15 (.NET 11.0.1): runtime and packages move to 11.0.1 for the December .NET security fixes (two reach Identity:
+  Unicode normalisation, passkey processing); an account holds at most 10 passkeys instead of 100, as that advisory
+  asks. MailKit 5.1.0. A daily workflow fails on packages with a known vulnerability: Dependabot's NuGet updater cannot
+  restore net11.0 projects yet and opens no PR.
 
 ## 14. Phase 5 (approved 2026-10-25; 5a, 5b part 1 and 5b part 2 implemented)
 
