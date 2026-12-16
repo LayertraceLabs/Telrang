@@ -9,7 +9,7 @@
 # every architecture included), so no emulation is needed. The final stage has no RUN step for the same reason.
 # Base images pinned by digest (pentest R3-DEP-12e): a rebuild uses the same bytes; update the digests on purpose
 # (docker buildx imagetools inspect mcr.microsoft.com/dotnet/sdk:11.0, .../aspnet:11.0).
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS build
 ARG VERSION=0.0.0
 ARG COMMIT=unknown
 WORKDIR /src
@@ -29,7 +29,7 @@ RUN dotnet publish src/Telrang.Web/Telrang.Web.csproj \
     && mkdir -p /app/data/keys
 
 # ---- runtime --------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:ec42ae2b180bd5ac1bb71d9aa746edacde13428a75ebc4d859917742a63edc30 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:5cc5fe85eb117efd296c76547c44d24ff2aea1e90000a881f0a1c15748efda60 AS final
 ARG VERSION=0.0.0
 ARG COMMIT=unknown
 LABEL org.opencontainers.image.title="Telrang" \
